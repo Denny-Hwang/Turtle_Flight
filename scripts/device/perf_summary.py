@@ -3,8 +3,8 @@
 
     python3 scripts/device/perf_summary.py build/device-verify/<run>/perf.csv
 
-Works with the old 5-column files and the B0 files (terrain work and
-scene snapshot columns, benchmark/PLAN.md). Exit status 0 = PASS, 1 = CHECK.
+Works with the old 5-column files, the B0 files (terrain work and scene
+snapshot columns) and the B4-2 files (background builds), benchmark/PLAN.md. Exit status 0 = PASS, 1 = CHECK.
 """
 import sys
 
@@ -59,6 +59,13 @@ def main(path):
             print("terrain  no chunk builds after warm-up")
         print(f"hitches  seconds with a frame > {HITCH_MS} ms: {len(hitches)}  "
               f"of those with terrain work: {len(with_terrain)}")
+        if "prefetched" in rows[0]:
+            pre = [float(r["prefetch_worst_ms"]) for r in rows if int(r["prefetched"]) > 0]
+            attached = sum(int(r["attached"]) for r in rows)
+            attach_only = [r for r in hitches if r not in with_terrain and int(r["attached"]) > 0]
+            print(f"ahead    background builds {sum(int(r['prefetched']) for r in rows)}  "
+                  f"worst {max(pre, default=0):.1f} ms  chunks attached {attached}  "
+                  f"hitches with only an attach: {len(attach_only)}")
         snaps = [r for r in rows if int(r["scene_nodes"]) > 0]
         if snaps:
             tri = sorted(int(r["scene_triangles"]) for r in snaps)

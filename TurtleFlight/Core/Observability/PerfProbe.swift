@@ -10,9 +10,11 @@ import SceneKit
 ///
 /// Columns (`PerfWindow.header`):
 /// - frames per second, worst frame time, memory footprint, thermal state;
-/// - terrain work in that second: detailed chunks built, the slowest
-///   chunk build, the slowest far-terrain rebuild (both on the render
-///   thread, which is where hitches come from);
+/// - terrain work in that second: detailed chunks built on the render
+///   thread, the slowest of those, the slowest far-terrain rebuild on the
+///   render thread (that is where hitches come from);
+/// - terrain built ahead in the background (B4-2): how many builds and
+///   the slowest, and how many ready chunks the render thread attached;
 /// - the last scene snapshot (taken every `sceneInterval` seconds):
 ///   visible nodes, triangles, draw elements, particle systems.
 ///   These are scene *content*, not what survived frustum culling. They
@@ -28,7 +30,14 @@ final class PerfProbe: @unchecked Sendable {
     /// Seconds between scene snapshots (walking the graph costs ~1 ms).
     static let sceneInterval: TimeInterval = 10
 
-    enum Work { case chunk, farTerrain }
+    enum Work {
+        /// Built on the render thread (or main in `startFlight`).
+        case chunk, farTerrain
+        /// Built ahead on the terrain queue.
+        case prefetch
+        /// A chunk built ahead, put in the scene.
+        case attach
+    }
 
     private let lock = NSLock()
     private var window = PerfWindow()
@@ -84,6 +93,14 @@ final class PerfProbe: @unchecked Sendable {
         return result
     }
 
+    /// Files one `work` event with no duration.
+    func count(_ work: Work) {
+        guard Self.isEnabled else { return }
+        lock.lock()
+        window.add(work, ms: 0)
+        lock.unlock()
+    }
+
     private func openFile() {
         let url = Self.fileURL
         var system = utsname()
@@ -116,13 +133,17 @@ final class PerfProbe: @unchecked Sendable {
 struct PerfWindow: Equatable {
     static let header = "seconds,fps,worst_frame_ms,memory_mb,thermal_state,"
         + "chunk_builds,chunk_worst_ms,far_worst_ms,"
-        + "scene_nodes,scene_triangles,scene_draws,scene_particles"
+        + "scene_nodes,scene_triangles,scene_draws,scene_particles,"
+        + "prefetched,prefetch_worst_ms,attached"
 
     var frames = 0
     var worstFrame: TimeInterval = 0
     var chunkBuilds = 0
     var chunkWorstMs: Double = 0
     var farWorstMs: Double = 0
+    var prefetched = 0
+    var prefetchWorstMs: Double = 0
+    var attached = 0
     /// Last snapshot; carried over between windows.
     var scene = SceneStats()
 
@@ -138,6 +159,11 @@ struct PerfWindow: Equatable {
             chunkWorstMs = max(chunkWorstMs, ms)
         case .farTerrain:
             farWorstMs = max(farWorstMs, ms)
+        case .prefetch:
+            prefetched += 1
+            prefetchWorstMs = max(prefetchWorstMs, ms)
+        case .attach:
+            attached += 1
         }
     }
 
@@ -148,10 +174,11 @@ struct PerfWindow: Equatable {
 
     func line(seconds: TimeInterval, elapsed: TimeInterval, memoryMB: Double, thermal: Int) -> String {
         let fps = elapsed > 0 ? Double(frames) / elapsed : 0
-        return String(format: "%.0f,%.1f,%.1f,%.0f,%d,%d,%.1f,%.1f,%d,%d,%d,%d\n",
+        return String(format: "%.0f,%.1f,%.1f,%.0f,%d,%d,%.1f,%.1f,%d,%d,%d,%d,%d,%.1f,%d\n",
                       seconds, fps, worstFrame * 1000, memoryMB, thermal,
                       chunkBuilds, chunkWorstMs, farWorstMs,
-                      scene.nodes, scene.triangles, scene.draws, scene.particles)
+                      scene.nodes, scene.triangles, scene.draws, scene.particles,
+                      prefetched, prefetchWorstMs, attached)
     }
 }
 

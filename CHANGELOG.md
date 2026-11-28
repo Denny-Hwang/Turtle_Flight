@@ -9,6 +9,19 @@ window.
 
 ## [Unreleased]
 
+### Terrain chunks built ahead in the background (2026-11-28, benchmark B4-2)
+- `TerrainGenerator` now builds the ring of chunks just outside the visible 3×3 window on a serial background queue, nearest to the player first.
+  - When the player crosses a chunk border, the render thread only attaches chunks that are already built.
+  - A chunk that is not ready yet (the first frame, or a jump) is still built in place, as before.
+  - The far-terrain mesh for the next snap centre is built ahead the same way.
+  - `clearAllChunks` bumps a generation counter, so builds still in flight are dropped.
+- `PerfProbe` adds `prefetched`, `prefetch_worst_ms` and `attached` columns. `chunk_builds` and `far_worst_ms` now count only work done on the render thread.
+- iPhone XS, free flight in sky, city and Seoul (3 min each):
+  - hitch seconds went from 49 to 9, and none of the 9 overlap terrain work (47 did before);
+  - the 5th-percentile FPS is 60 in all three worlds;
+  - memory went up 3–5 MB.
+  - The remaining 9 hitch seconds all overlap a chunk attach (follow-up B4-2b: upload to the GPU before attaching).
+
 ### Performance probe: terrain work + scene snapshot (2026-11-28, benchmark B0)
 - `PerfProbe` (`-TFPerfProbe YES`) now logs extra columns each second:
   - detailed chunks built, the slowest chunk build, and the slowest far-terrain rebuild, all timed where they run on the render thread;
