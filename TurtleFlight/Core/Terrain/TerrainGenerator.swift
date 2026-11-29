@@ -1,22 +1,59 @@
 import Foundation
 import SceneKit
 
-final class TerrainGenerator {
+/// Streams the ground around the player: a 3×3 window of detailed
+/// chunks plus one coarse far-terrain mesh, both deterministic per seed.
+///
+/// `@unchecked Sendable`: the chunk window, far mesh and water are
+/// touched only by the thread that calls `updateChunks` (the SceneKit
+/// render thread; `startFlight` on main before the loop runs). Builds
+/// made ahead on `buildQueue` read only `seed`, `theme`, `profile` and
+/// lock-guarded caches; what they hand back (`readyChunks`, `readyFar`,
+/// the pending sets, `generation`) is only touched under `readyLock`.
+final class TerrainGenerator: @unchecked Sendable {
     // MARK: - Chunk Management
-    struct ChunkCoord: Hashable {
+    struct ChunkCoord: Hashable, Sendable {
         let x: Int
         let z: Int
     }
 
     private var loadedChunks: [ChunkCoord: SCNNode] = [:]
+    private var loadedCentre: ChunkCoord?
     private var farNode: SCNNode?
     private var farCentre: SIMD2<Float>?
+    private var lastFarRequest: SIMD2<Float>?
+
+    // MARK: Built ahead (B4-2, benchmark/PLAN.md)
+    //
+    // Crossing a chunk border used to build three chunks on the render
+    // thread in one frame — 6–18 ms each, 47 of 49 hitch seconds in the
+    // iPhone XS free-flight soaks (2026-11-28). Now the ring one chunk
+    // beyond the visible window is built ahead in the background, and the
+    // render thread only attaches it. A chunk that is not ready in time
+    // (first frame, teleport) is still built in place, as before.
+
+    /// Chunks built ahead, not in the scene yet. Behind `readyLock`.
+    private var readyChunks: [ChunkCoord: SCNNode] = [:]
+    /// Chunks queued or being built. Behind `readyLock`.
+    private var pendingChunks: Set<ChunkCoord> = []
+    /// Far mesh built ahead for the next snap centre. Behind `readyLock`.
+    private var readyFar: (centre: SIMD2<Float>, node: SCNNode)?
+    private var pendingFar: SIMD2<Float>?
+    /// Bumped by `clearAllChunks`; builds from an older generation are dropped.
+    private var generation = 0
+    private let readyLock = NSLock()
+    /// Serial, so builds finish nearest-first and never pile onto every core.
+    private let buildQueue = DispatchQueue(label: "com.turtleflight.terrain", qos: .userInitiated)
+    /// Chunks built ahead beyond each side of the visible window. With
+    /// one, the next window is always ready when the player crosses a
+    /// border, diagonals included.
+    static let prefetchMargin = 1
     /// Sea-level water plane (worlds with water only).
     private(set) var water: WaterSurface?
     private var waterClock: Float = 0
     private let parentNode: SCNNode
     let seed: Int
-    private(set) var theme: MapTheme
+    let theme: MapTheme
     let profile: WorldProfile
 
     init(parentNode: SCNNode, seed: Int = 42, theme: MapTheme = .sky) {
@@ -52,33 +89,112 @@ final class TerrainGenerator {
 
     func updateChunks(playerPosition: SCNVector3) {
         let chunkSize = Constants.Terrain.chunkSize
-        let currentChunkX = Int(floor(playerPosition.x / chunkSize))
-        let currentChunkZ = Int(floor(playerPosition.z / chunkSize))
-        let halfVisible = Constants.Terrain.visibleChunks / 2
-        var neededChunks = Set<ChunkCoord>()
+        let centre = ChunkCoord(x: Int(floor(playerPosition.x / chunkSize)),
+                                z: Int(floor(playerPosition.z / chunkSize)))
+        if centre != loadedCentre {
+            loadedCentre = centre
+            let needed = Self.square(around: centre, half: Constants.Terrain.visibleChunks / 2)
 
-        for dx in -halfVisible...halfVisible {
-            for dz in -halfVisible...halfVisible {
-                neededChunks.insert(ChunkCoord(x: currentChunkX + dx, z: currentChunkZ + dz))
+            let chunksToRemove = loadedChunks.keys.filter { !needed.contains($0) }
+            for coord in chunksToRemove {
+                if let node = loadedChunks.removeValue(forKey: coord) {
+                    stopAllActionsRecursively(in: node)
+                    node.removeFromParentNode()
+                }
             }
-        }
 
-        let chunksToRemove = loadedChunks.keys.filter { !neededChunks.contains($0) }
-        for coord in chunksToRemove {
-            if let node = loadedChunks[coord] {
-                stopAllActionsRecursively(in: node)
-                node.removeFromParentNode()
+            let missing = needed.filter { loadedChunks[$0] == nil }
+            readyLock.lock()
+            var ready: [ChunkCoord: SCNNode] = [:]
+            for coord in missing { ready[coord] = readyChunks.removeValue(forKey: coord) }
+            readyLock.unlock()
+            for coord in missing {
+                let chunkNode: SCNNode
+                if let built = ready[coord] {
+                    chunkNode = built
+                    PerfProbe.shared.count(.attach)
+                } else {
+                    chunkNode = PerfProbe.shared.measure(.chunk) { generateChunk(coord: coord) }
+                }
+                parentNode.addChildNode(chunkNode)
+                loadedChunks[coord] = chunkNode
             }
-            loadedChunks.removeValue(forKey: coord)
-        }
-
-        for coord in neededChunks where loadedChunks[coord] == nil {
-            let chunkNode = PerfProbe.shared.measure(.chunk) { generateChunk(coord: coord) }
-            parentNode.addChildNode(chunkNode)
-            loadedChunks[coord] = chunkNode
+            prefetchChunks(around: centre, player: playerPosition)
         }
         updateFarTerrain(playerPosition: playerPosition)
     }
+
+    /// The (2·half + 1)² chunk coordinates centred on `centre`.
+    static func square(around centre: ChunkCoord, half: Int) -> Set<ChunkCoord> {
+        var coords = Set<ChunkCoord>()
+        for dx in -half...half {
+            for dz in -half...half {
+                coords.insert(ChunkCoord(x: centre.x + dx, z: centre.z + dz))
+            }
+        }
+        return coords
+    }
+
+    /// Queue the chunks around the visible window that are not built yet
+    /// (nearest the player first), and drop ready ones that fell behind.
+    private func prefetchChunks(around centre: ChunkCoord, player: SCNVector3) {
+        let wanted = Self.square(around: centre, half: Constants.Terrain.visibleChunks / 2 + Self.prefetchMargin)
+            .filter { loadedChunks[$0] == nil }
+        var stale: [SCNNode] = []
+        readyLock.lock()
+        for (coord, node) in readyChunks where !wanted.contains(coord) {
+            stale.append(node)
+            readyChunks.removeValue(forKey: coord)
+        }
+        pendingChunks.formIntersection(wanted)
+        let chunkSize = Constants.Terrain.chunkSize
+        let queue = wanted
+            .filter { readyChunks[$0] == nil && !pendingChunks.contains($0) }
+            .sorted {
+                let a = SIMD2((Float($0.x) + 0.5) * chunkSize - player.x, (Float($0.z) + 0.5) * chunkSize - player.z)
+                let b = SIMD2((Float($1.x) + 0.5) * chunkSize - player.x, (Float($1.z) + 0.5) * chunkSize - player.z)
+                return simd_length_squared(a) < simd_length_squared(b)
+            }
+        pendingChunks.formUnion(queue)
+        let token = generation
+        readyLock.unlock()
+        stale.forEach(stopAllActionsRecursively)
+
+        for coord in queue {
+            buildQueue.async { [weak self] in
+                guard let self, self.stillWanted(coord, token: token) else { return }
+                let node = PerfProbe.shared.measure(.prefetch) { self.generateChunk(coord: coord) }
+                self.readyLock.lock()
+                let keep = self.generation == token && self.pendingChunks.remove(coord) != nil
+                if keep { self.readyChunks[coord] = node }
+                self.readyLock.unlock()
+                if !keep { self.stopAllActionsRecursively(in: node) }
+            }
+        }
+    }
+
+    /// False once the window moved on (or the terrain was cleared) before
+    /// a queued build started.
+    private func stillWanted(_ coord: ChunkCoord, token: Int) -> Bool {
+        readyLock.lock()
+        defer { readyLock.unlock() }
+        return generation == token && pendingChunks.contains(coord)
+    }
+
+    /// Blocks until every queued background build has finished (tests).
+    func waitForPrefetch() {
+        buildQueue.sync {}
+    }
+
+    /// Chunks built ahead and waiting to be attached (tests).
+    var readyChunkCoords: Set<ChunkCoord> {
+        readyLock.lock()
+        defer { readyLock.unlock() }
+        return Set(readyChunks.keys)
+    }
+
+    /// Chunks in the scene (tests).
+    var loadedChunkCoords: Set<ChunkCoord> { Set(loadedChunks.keys) }
 
     // MARK: - Far terrain
     //
@@ -95,16 +211,60 @@ final class TerrainGenerator {
 
     private func updateFarTerrain(playerPosition: SCNVector3) {
         let snap = Self.farSnap
-        let cx = (playerPosition.x / snap).rounded() * snap
-        let cz = (playerPosition.z / snap).rounded() * snap
-        if let centre = farCentre, centre.x == cx, centre.y == cz { return }
-        farCentre = SIMD2<Float>(cx, cz)
-        PerfProbe.shared.measure(.farTerrain) { rebuildFarTerrain(cx: cx, cz: cz) }
+        let centre = SIMD2<Float>((playerPosition.x / snap).rounded() * snap,
+                                  (playerPosition.z / snap).rounded() * snap)
+        if centre != farCentre {
+            farCentre = centre
+            readyLock.lock()
+            var ready: SCNNode?
+            if let built = readyFar, built.centre == centre { ready = built.node }
+            readyFar = nil
+            readyLock.unlock()
+            let node = ready ?? PerfProbe.shared.measure(.farTerrain) { buildFarTerrain(cx: centre.x, cz: centre.y) }
+            farNode?.removeFromParentNode()
+            parentNode.addChildNode(node)
+            farNode = node
+        }
+        prefetchFarTerrain(playerPosition: playerPosition, centre: centre)
     }
 
-    private func rebuildFarTerrain(cx: Float, cz: Float) {
-        farNode?.removeFromParentNode()
+    /// The far mesh is rebuilt when the player gets half a snap away from
+    /// its centre. Once they are a quarter of the way there, build the
+    /// one they are heading for.
+    static func nextFarCentre(playerPosition: SCNVector3, centre: SIMD2<Float>) -> SIMD2<Float> {
+        let snap = Self.farSnap
+        let d = SIMD2<Float>(playerPosition.x, playerPosition.z) - centre
+        func step(_ v: Float) -> Float { abs(v) > snap / 4 ? (v > 0 ? snap : -snap) : 0 }
+        return centre + SIMD2(step(d.x), step(d.y))
+    }
 
+    private func prefetchFarTerrain(playerPosition: SCNVector3, centre: SIMD2<Float>) {
+        let next = Self.nextFarCentre(playerPosition: playerPosition, centre: centre)
+        guard next != centre, next != lastFarRequest else { return }
+        lastFarRequest = next
+        readyLock.lock()
+        pendingFar = next
+        let token = generation
+        readyLock.unlock()
+        buildQueue.async { [weak self] in
+            guard let self else { return }
+            self.readyLock.lock()
+            let wanted = self.generation == token && self.pendingFar == next
+            self.readyLock.unlock()
+            guard wanted else { return }
+            let node = PerfProbe.shared.measure(.prefetch) { self.buildFarTerrain(cx: next.x, cz: next.y) }
+            self.readyLock.lock()
+            if self.generation == token, self.pendingFar == next {
+                self.readyFar = (next, node)
+                self.pendingFar = nil
+            }
+            self.readyLock.unlock()
+        }
+    }
+
+    /// The coarse far mesh centred on (cx, cz). Builds a node only — the
+    /// caller puts it in the scene.
+    private func buildFarTerrain(cx: Float, cz: Float) -> SCNNode {
         let n = Self.farCells
         let size = Self.farCellSize
         let half = Float(n) * size / 2
@@ -149,8 +309,7 @@ final class TerrainGenerator {
         geometry.materials = [Self.terrainMaterial()]
         let node = SCNNode(geometry: geometry)
         node.name = "far_terrain"
-        parentNode.addChildNode(node)
-        farNode = node
+        return node
     }
 
     func clearAllChunks() {
@@ -159,9 +318,20 @@ final class TerrainGenerator {
             node.removeFromParentNode()
         }
         loadedChunks.removeAll()
+        loadedCentre = nil
         farNode?.removeFromParentNode()
         farNode = nil
         farCentre = nil
+        lastFarRequest = nil
+        readyLock.lock()
+        generation += 1
+        let stale = Array(readyChunks.values)
+        readyChunks.removeAll()
+        pendingChunks.removeAll()
+        readyFar = nil
+        pendingFar = nil
+        readyLock.unlock()
+        stale.forEach(stopAllActionsRecursively)
         water?.node.removeFromParentNode()
         water = nil
     }
