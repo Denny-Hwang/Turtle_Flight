@@ -10,7 +10,7 @@
 - `docs/VISUAL_AUDIO_PLAN.md` — 지형·랜드마크·비주얼·소리 개선 진행표 (실기기 검증 후)
 - `docs/FLIGHT_FUN_PLAN.md` — 2026-11-26 오너 피드백 계획: 조종 범위(완료), 터치 조이스틱, 링 안내(일부 완료), 길목 볼거리, BGM
 - `docs/APP_STORE_SUBMISSION.md` — 앱스토어 제출 체크리스트 (계정에서 해야 할 일, Game Center ID, 프라이버시 라벨, 리뷰 노트). 마케팅 카피는 `docs/store/<locale>.md`
-- `benchmark/` — 오픈소스 게임 기술 10종 검토(2026-11-28)와 반영 계획 `benchmark/PLAN.md` (B0 측정 완료 2026-11-28 → B4-2 청크 백그라운드 생성 완료 2026-11-28: 지형 작업과 겹친 히치 47→0, 남은 히치 9초는 청크 붙이기와 겹침 → 다음은 B4-2b GPU 미리 올리기, 그다음 이펙트 프리셋 → 노이즈 레시피 → 스윕 충돌; 라이브러리 링크는 측정 게이트 통과 시 meshoptimizer 만)
+- `benchmark/` — 오픈소스 게임 기술 10종 검토(2026-11-28)와 반영 계획 `benchmark/PLAN.md` (B0 측정 완료 2026-11-28 → B4-2 청크 백그라운드 생성 완료 2026-11-28: 지형 작업과 겹친 히치 47→0, 남은 히치 9초는 청크 붙이기와 겹침 → B4-2b(GPU 미리 올리기·QoS)는 효과 없어 보류, 다음은 이펙트 프리셋 → 노이즈 레시피 → 스윕 충돌; 라이브러리 링크는 측정 게이트 통과 시 meshoptimizer 만)
 
 ## Tech Stack — Native iOS only
 Swift 5.9+, SwiftUI+UIKit, SceneKit, CoreMotion, AVFoundation. iOS 16.0+, Landscape only.
