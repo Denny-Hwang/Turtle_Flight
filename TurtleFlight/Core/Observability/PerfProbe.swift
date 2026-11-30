@@ -15,6 +15,7 @@ import SceneKit
 ///   render thread (that is where hitches come from);
 /// - terrain built ahead in the background (B4-2): how many builds and
 ///   the slowest, and how many ready chunks the render thread attached;
+/// - one-shot effect bursts started (B2);
 /// - the last scene snapshot (taken every `sceneInterval` seconds):
 ///   visible nodes, triangles, draw elements, particle systems.
 ///   These are scene *content*, not what survived frustum culling. They
@@ -37,6 +38,8 @@ final class PerfProbe: @unchecked Sendable {
         case prefetch
         /// A chunk built ahead, put in the scene.
         case attach
+        /// A one-shot effect burst started (B2).
+        case burst
     }
 
     private let lock = NSLock()
@@ -134,7 +137,7 @@ struct PerfWindow: Equatable {
     static let header = "seconds,fps,worst_frame_ms,memory_mb,thermal_state,"
         + "chunk_builds,chunk_worst_ms,far_worst_ms,"
         + "scene_nodes,scene_triangles,scene_draws,scene_particles,"
-        + "prefetched,prefetch_worst_ms,attached"
+        + "prefetched,prefetch_worst_ms,attached,bursts"
 
     var frames = 0
     var worstFrame: TimeInterval = 0
@@ -144,6 +147,7 @@ struct PerfWindow: Equatable {
     var prefetched = 0
     var prefetchWorstMs: Double = 0
     var attached = 0
+    var bursts = 0
     /// Last snapshot; carried over between windows.
     var scene = SceneStats()
 
@@ -164,6 +168,8 @@ struct PerfWindow: Equatable {
             prefetchWorstMs = max(prefetchWorstMs, ms)
         case .attach:
             attached += 1
+        case .burst:
+            bursts += 1
         }
     }
 
@@ -174,11 +180,11 @@ struct PerfWindow: Equatable {
 
     func line(seconds: TimeInterval, elapsed: TimeInterval, memoryMB: Double, thermal: Int) -> String {
         let fps = elapsed > 0 ? Double(frames) / elapsed : 0
-        return String(format: "%.0f,%.1f,%.1f,%.0f,%d,%d,%.1f,%.1f,%d,%d,%d,%d,%d,%.1f,%d\n",
+        return String(format: "%.0f,%.1f,%.1f,%.0f,%d,%d,%.1f,%.1f,%d,%d,%d,%d,%d,%.1f,%d,%d\n",
                       seconds, fps, worstFrame * 1000, memoryMB, thermal,
                       chunkBuilds, chunkWorstMs, farWorstMs,
                       scene.nodes, scene.triangles, scene.draws, scene.particles,
-                      prefetched, prefetchWorstMs, attached)
+                      prefetched, prefetchWorstMs, attached, bursts)
     }
 }
 

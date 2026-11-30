@@ -635,6 +635,7 @@ final class FlightViewModel: ObservableObject, @unchecked Sendable {
 
         // Setup mission engine
         missionEngine = MissionEngine(parentNode: scene.rootNode)
+        prewarmBursts()
 
         // Start gyro, then zero it to how the player is holding the phone.
         gyroController.start()
@@ -979,6 +980,7 @@ final class FlightViewModel: ObservableObject, @unchecked Sendable {
                                                         radiusMultiplier: flightEngine.specialty.starMagnet) ?? 0
             simStarsCollected += collected
             if collected > 0 {
+                playBurst(.starPickup)
                 onMain { AudioManager.shared.playStarCollect(); Haptics.shared.play(.pickup) }
             }
             for _ in 0..<collected {
@@ -1060,6 +1062,31 @@ final class FlightViewModel: ObservableObject, @unchecked Sendable {
         publish(frame)
     }
 
+    /// One-shot feedback burst riding on the character (B2-2 in
+    /// benchmark/PLAN.md). Render thread, like the rest of the frame.
+    func playBurst(_ preset: EffectPreset) {
+        guard let charNode = characterNode else { return }
+        PerfProbe.shared.count(.burst)
+        let node = preset.makeNode()
+        charNode.addChildNode(node)
+        node.runAction(.sequence([.wait(duration: preset.lifetime), .removeFromParentNode()]))
+    }
+
+    /// Fire each burst once at flight start, too small to see, so its
+    /// particle pipeline (alpha blend, curves) is built during the
+    /// opening frames and not at the first BULLSEYE (B2-3). Asking the
+    /// view to `prepare` the nodes was not enough: particles only build
+    /// their pipeline when they are actually drawn.
+    func prewarmBursts() {
+        for preset in EffectPreset.bursts {
+            var hidden = preset
+            hidden.name += "_warm"
+            hidden.size = 0.001
+            hidden.sizeVariation = 0
+            playBurst(hidden)
+        }
+    }
+
     /// Edge-detect ring plane crossings from the mission engine and turn
     /// them into audio + analytics. The engine keeps a monotonic
     /// `crossingCount`; we react once per increment.
@@ -1080,7 +1107,10 @@ final class FlightViewModel: ObservableObject, @unchecked Sendable {
             if judgement == .bullseye { runBullseyes += 1 }
             simMaxComboSeen = max(simMaxComboSeen, engine.score.combo)
             gatePulse = max(gatePulse, Self.gatePulseStrength(for: judgement))
-            if judgement == .bullseye { flightEngine.addBoostCharge(flightEngine.specialty.bullseyeCharge) }
+            if judgement == .bullseye {
+                flightEngine.addBoostCharge(flightEngine.specialty.bullseyeCharge)
+                playBurst(.bullseyeBurst)
+            }
             #if DEBUG
             if let target = ScreenshotDirector.freezeCombo, screenshotFreezeAt == nil,
                judgement == .bullseye, engine.score.combo >= target {

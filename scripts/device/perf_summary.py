@@ -66,6 +66,11 @@ def main(path):
             print(f"ahead    background builds {sum(int(r['prefetched']) for r in rows)}  "
                   f"worst {max(pre, default=0):.1f} ms  chunks attached {attached}  "
                   f"hitches with only an attach: {len(attach_only)}")
+        if "bursts" in rows[0]:
+            burst_rows = [r for r in rows if int(r["bursts"]) > 0]
+            with_burst = [r for r in hitches if int(r["bursts"]) > 0]
+            print(f"effects  bursts {sum(int(r['bursts']) for r in rows)} in {len(burst_rows)} seconds  "
+                  f"hitches with a burst: {len(with_burst)}")
         snaps = [r for r in rows if int(r["scene_nodes"]) > 0]
         if snaps:
             tri = sorted(int(r["scene_triangles"]) for r in snaps)

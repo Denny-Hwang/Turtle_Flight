@@ -231,21 +231,8 @@ enum SetPieceFactory {
         cone.scale = SCNVector3(1, 1, 0.85)
     }
 
-    private static func particles(_ configure: (SCNParticleSystem) -> Void) -> SCNParticleSystem {
-        let ps = SCNParticleSystem()
-        ps.particleImage = WonderFactory.dotImage
-        ps.blendMode = .additive
-        ps.isLightingEnabled = false
-        configure(ps)
-        return ps
-    }
-
-    private static func emitter(_ parent: SCNNode, at p: SCNVector3 = SCNVector3Zero,
-                                _ configure: (SCNParticleSystem) -> Void) {
-        let node = SCNNode()
-        node.position = p
-        node.addParticleSystem(particles(configure))
-        parent.addChildNode(node)
+    private static func emitter(_ parent: SCNNode, _ preset: EffectPreset, at p: SCNVector3 = SCNVector3Zero) {
+        parent.addChildNode(preset.makeNode(at: p))
     }
 
     private static func bob(_ node: SCNNode, by dy: Float, period: TimeInterval) {
@@ -304,16 +291,7 @@ enum SetPieceFactory {
             }
         }
         // Sunlight sparkles drifting through.
-        emitter(l) { ps in
-            ps.birthRate = 12
-            ps.particleLifeSpan = 3
-            ps.emitterShape = SCNBox(width: 80, height: 80, length: 100, chamferRadius: 0)
-            ps.birthLocation = .volume
-            ps.particleVelocity = 6
-            ps.spreadingAngle = 180
-            ps.particleSize = 2.5
-            ps.particleColor = rgb(1, 0.97, 0.8, 0.8)
-        }
+        emitter(l, .cloudTunnelSparkles)
     }
 
     private static func thermal(_ s: SCNNode, _ l: SCNNode) {
@@ -330,17 +308,7 @@ enum SetPieceFactory {
         }
         l.addChildNode(helix)
         spin(helix, axis: SCNVector3(0, 1, 0), period: 9)
-        emitter(l, at: SCNVector3(0, -SetPiece.liftHalfHeight, 0)) { ps in
-            ps.birthRate = 30
-            ps.particleLifeSpan = 5
-            ps.emitterShape = SCNCylinder(radius: 34, height: 4)
-            ps.birthLocation = .volume
-            ps.emittingDirection = SCNVector3(0, 1, 0)
-            ps.spreadingAngle = 6
-            ps.particleVelocity = 90
-            ps.particleSize = 3
-            ps.particleColor = rgb(1, 1, 0.92, 0.7)
-        }
+        emitter(l, .thermalUpdraft, at: SCNVector3(0, -SetPiece.liftHalfHeight, 0))
     }
 
     // MARK: - Desert
@@ -355,18 +323,7 @@ enum SetPieceFactory {
         spinner.addChildNode(ring)
         l.addChildNode(spinner)
         spin(spinner, axis: SCNVector3(0, 0, 1), period: 7)
-        let sand = particles { ps in
-            ps.birthRate = 45
-            ps.particleLifeSpan = 1.6
-            ps.emitterShape = SCNTorus(ringRadius: 60, pipeRadius: 6)
-            ps.birthLocation = .surface
-            ps.particleVelocity = 12
-            ps.spreadingAngle = 180
-            ps.particleSize = 2.4
-            ps.blendMode = .alpha
-            ps.particleColor = rgb(0.92, 0.76, 0.50, 0.8)
-        }
-        ring.addParticleSystem(sand)
+        ring.addParticleSystem(EffectPreset.sandWind.makeSystem())
     }
 
     private static func cactus(_ s: SCNNode, x: Float, base: Float, height: Float) {
@@ -425,16 +382,7 @@ enum SetPieceFactory {
         for (i, x) in [Float(-16), 0, 16].enumerated() {
             starToken(l, at: SCNVector3(x, -6 + Float(i % 2) * 8, 0))
         }
-        emitter(l, at: SCNVector3(-8, -36, 4)) { ps in
-            ps.birthRate = 10
-            ps.particleLifeSpan = 2.5
-            ps.emitterShape = SCNCylinder(radius: 26, height: 1)
-            ps.birthLocation = .surface
-            ps.emittingDirection = SCNVector3(0, 1, 0)
-            ps.particleVelocity = 10
-            ps.particleSize = 2
-            ps.particleColor = rgb(0.75, 0.95, 1, 0.8)
-        }
+        emitter(l, .oasisShimmer, at: SCNVector3(-8, -36, 4))
     }
 
     // MARK: - City
@@ -490,15 +438,7 @@ enum SetPieceFactory {
                                               rng.nextFloat(in: -20...20)), glow: true)
             bob(b, by: rng.nextFloat(in: 6...14), period: TimeInterval(rng.nextFloat(in: 2.5...4)))
         }
-        emitter(l, at: SCNVector3(0, -26, 0)) { ps in
-            ps.birthRate = 25
-            ps.particleLifeSpan = 3
-            ps.emittingDirection = SCNVector3(0, 1, 0)
-            ps.spreadingAngle = 25
-            ps.particleVelocity = 22
-            ps.particleSize = 3
-            ps.particleColor = rgb(0.85, 0.95, 1, 0.8)
-        }
+        emitter(l, .bubbleFountain, at: SCNVector3(0, -26, 0))
     }
 
     // MARK: - Seoul
@@ -593,18 +533,7 @@ enum SetPieceFactory {
         }
         l.addChildNode(wheel)
         spin(wheel, axis: SCNVector3(0, 0, 1), period: 14)
-        emitter(l) { ps in
-            ps.birthRate = 20
-            ps.particleLifeSpan = 1.6
-            ps.emitterShape = SCNTorus(ringRadius: 44, pipeRadius: 10)
-            ps.birthLocation = .volume
-            ps.emittingDirection = SCNVector3(0, 0, 1)
-            ps.spreadingAngle = 10
-            ps.particleVelocity = 40
-            ps.particleSize = 2
-            ps.stretchFactor = 0.25
-            ps.particleColor = UIColor(white: 1, alpha: 0.7)
-        }
+        emitter(l, .kiteWind)
     }
 
     // MARK: - Wild
@@ -622,17 +551,7 @@ enum SetPieceFactory {
         // A ribbon of water off the right shoulder.
         put(SCNBox(width: 10, height: 120, length: 1, chamferRadius: 0), rgb(0.70, 0.88, 1, 0.55), in: s,
             at: SCNVector3(86, -40, 6), glow: true)
-        emitter(l, at: SCNVector3(86, 20, 6)) { ps in
-            ps.birthRate = 40
-            ps.particleLifeSpan = 1.8
-            ps.emitterShape = SCNBox(width: 10, height: 1, length: 2, chamferRadius: 0)
-            ps.birthLocation = .volume
-            ps.emittingDirection = SCNVector3(0, -1, 0)
-            ps.spreadingAngle = 4
-            ps.particleVelocity = 60
-            ps.particleSize = 3
-            ps.particleColor = rgb(0.85, 0.95, 1, 0.85)
-        }
+        emitter(l, .waterfallSpray, at: SCNVector3(86, 20, 6))
     }
 
     private static func logBridge(_ s: SCNNode, _ l: SCNNode) {
@@ -735,18 +654,7 @@ enum SetPieceFactory {
     private static func cometTail(_ s: SCNNode, _ l: SCNNode) {
         put(SCNSphere(radius: 10), rgb(0.85, 0.95, 1), in: l, glow: true)
         put(SCNSphere(radius: 20), rgb(0.6, 0.85, 1, 0.22), in: l, glow: true)
-        emitter(l) { ps in
-            ps.birthRate = 80
-            ps.particleLifeSpan = 2.4
-            ps.emittingDirection = SCNVector3(1, 0.25, 0.3)
-            ps.spreadingAngle = 9
-            ps.particleVelocity = 70
-            ps.particleVelocityVariation = 20
-            ps.particleSize = 5
-            ps.particleSizeVariation = 2
-            ps.particleColor = rgb(0.65, 0.85, 1, 0.8)
-            ps.particleColorVariation = SCNVector4(0.1, 0.1, 0, 0)
-        }
+        emitter(l, .cometTail)
         bob(l, by: 10, period: 5)
     }
 
@@ -803,19 +711,7 @@ enum SetPieceFactory {
         put(SCNCylinder(radius: 40, height: CGFloat(h * 2)), rgb(0.70, 0.92, 1, 0.10), in: s)
         let clam = put(SCNSphere(radius: 22), rgb(0.85, 0.78, 0.92), in: s, at: SCNVector3(0, -h, 0))
         clam.scale = SCNVector3(1.3, 0.5, 1.1)
-        emitter(l, at: SCNVector3(0, -h + 8, 0)) { ps in
-            ps.birthRate = 45
-            ps.particleLifeSpan = 5
-            ps.emitterShape = SCNCylinder(radius: 30, height: 2)
-            ps.birthLocation = .volume
-            ps.emittingDirection = SCNVector3(0, 1, 0)
-            ps.spreadingAngle = 5
-            ps.particleVelocity = 95
-            ps.particleSize = 4
-            ps.particleSizeVariation = 2
-            ps.blendMode = .alpha
-            ps.particleColor = rgb(0.90, 0.97, 1, 0.7)
-        }
+        emitter(l, .bubbleColumn, at: SCNVector3(0, -h + 8, 0))
     }
 
     /// Axis-aligned extent of every piece of geometry under `node`, in

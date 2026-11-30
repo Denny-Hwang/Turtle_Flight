@@ -127,16 +127,6 @@ enum WonderFactory {
         return root
     }
 
-    /// Soft round dot, shared by every particle system here.
-    static let dotImage: UIImage = {
-        let size = CGSize(width: 32, height: 32)
-        return UIGraphicsImageRenderer(size: size).image { ctx in
-            let colors = [UIColor.white.cgColor, UIColor.white.withAlphaComponent(0).cgColor] as CFArray
-            let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1])!
-            ctx.cgContext.drawRadialGradient(gradient, startCenter: CGPoint(x: 16, y: 16), startRadius: 0,
-                                             endCenter: CGPoint(x: 16, y: 16), endRadius: 16, options: [])
-        }
-    }()
 
     private static func material(_ color: UIColor, glow: Bool = false) -> SCNMaterial {
         let m = SCNMaterial()
@@ -159,27 +149,7 @@ enum WonderFactory {
     // star drifting down that the player can catch.
 
     private static func meteorShower(_ r: SCNNode) {
-        let streaks = SCNParticleSystem()
-        streaks.particleImage = dotImage
-        streaks.birthRate = 14
-        streaks.particleLifeSpan = 2.2
-        streaks.particleLifeSpanVariation = 0.6
-        streaks.emitterShape = SCNBox(width: 1600, height: 20, length: 900, chamferRadius: 0)
-        streaks.birthLocation = .volume
-        streaks.emittingDirection = SCNVector3(-0.6, -0.55, 0.2)
-        streaks.spreadingAngle = 6
-        streaks.particleVelocity = 420
-        streaks.particleVelocityVariation = 120
-        streaks.particleSize = 5
-        streaks.stretchFactor = 0.12
-        streaks.particleColor = UIColor(red: 0.85, green: 0.95, blue: 1.0, alpha: 1)
-        streaks.particleColorVariation = SCNVector4(0.08, 0.2, 0, 0)
-        streaks.blendMode = .additive
-        streaks.isLightingEnabled = false
-        let emitter = SCNNode()
-        emitter.position = SCNVector3(0, 360, 0)
-        emitter.addParticleSystem(streaks)
-        r.addChildNode(emitter)
+        r.addChildNode(EffectPreset.meteorStreaks.makeNode(at: SCNVector3(0, 360, 0)))
 
         let star = SCNNode()
         star.name = "wishingStar"
@@ -190,17 +160,7 @@ enum WonderFactory {
                           UIColor(red: 1.0, green: 0.90, blue: 0.45, alpha: 1), to: star, glow: true)
             ray.eulerAngles.z = angle
         }
-        let sparkle = SCNParticleSystem()
-        sparkle.particleImage = dotImage
-        sparkle.birthRate = 60
-        sparkle.particleLifeSpan = 1.4
-        sparkle.particleSize = 4
-        sparkle.particleVelocity = 14
-        sparkle.spreadingAngle = 180
-        sparkle.particleColor = UIColor(red: 1.0, green: 0.88, blue: 0.45, alpha: 1)
-        sparkle.blendMode = .additive
-        sparkle.isLightingEnabled = false
-        star.addParticleSystem(sparkle)
+        star.addParticleSystem(EffectPreset.wishingStarSparkle.makeSystem())
         star.position = SCNVector3(0, 140, 0)
         star.constraints = [SCNBillboardConstraint()]
         // Drift down to the player's height and bob there.
@@ -231,18 +191,7 @@ enum WonderFactory {
         }
         r.addChildNode(ring)
         ring.runAction(.repeatForever(.sequence([.scale(to: 1.03, duration: 2.5), .scale(to: 1.0, duration: 2.5)])))
-        let mist = SCNParticleSystem()
-        mist.particleImage = dotImage
-        mist.birthRate = 30
-        mist.particleLifeSpan = 3
-        mist.emitterShape = SCNTorus(ringRadius: 130, pipeRadius: 10)
-        mist.birthLocation = .surface
-        mist.particleVelocity = 4
-        mist.particleSize = 6
-        mist.particleColor = UIColor(white: 1, alpha: 0.5)
-        mist.blendMode = .additive
-        mist.isLightingEnabled = false
-        ring.addParticleSystem(mist)
+        ring.addParticleSystem(EffectPreset.rainbowMist.makeSystem())
     }
 
     // MARK: Cloud whale — a big friendly whale made of cloud puffs,
@@ -268,21 +217,7 @@ enum WonderFactory {
                     at: SCNVector3(sx * 27, 8, -64))
         }
         // Spout.
-        let spout = SCNParticleSystem()
-        spout.particleImage = dotImage
-        spout.birthRate = 25
-        spout.particleLifeSpan = 1.4
-        spout.emittingDirection = SCNVector3(0, 1, 0)
-        spout.spreadingAngle = 18
-        spout.particleVelocity = 40
-        spout.acceleration = SCNVector3(0, -18, 0)
-        spout.particleSize = 6
-        spout.particleColor = UIColor(red: 0.85, green: 0.95, blue: 1.0, alpha: 0.9)
-        spout.isLightingEnabled = false
-        let spoutNode = SCNNode()
-        spoutNode.position = SCNVector3(0, 40, -40)
-        spoutNode.addParticleSystem(spout)
-        whale.addChildNode(spoutNode)
+        whale.addChildNode(EffectPreset.whaleSpout.makeNode(at: SCNVector3(0, 40, -40)))
         // Swim across (local X), with a lazy rise and fall. The body is
         // modelled along +Z, so turn it to face the way it swims.
         whale.eulerAngles.y = -.pi / 2

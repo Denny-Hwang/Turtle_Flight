@@ -151,30 +151,9 @@ final class FestivalLayer {
 
     private func burst(at position: SCNVector3) {
         let hue = CGFloat(rng.nextUnit())
-        let system = SCNParticleSystem()
-        system.particleImage = WonderFactory.dotImage
-        system.birthRate = 900
-        system.emissionDuration = 0.08
-        system.loops = false
-        system.particleLifeSpan = 1.6
-        system.particleLifeSpanVariation = 0.4
-        system.spreadingAngle = 180
-        system.particleVelocity = 110
-        system.particleVelocityVariation = 30
-        system.acceleration = SCNVector3(0, -30, 0)
-        system.dampingFactor = 1.2
-        system.particleSize = 4
-        system.particleColor = UIColor(hue: hue, saturation: 0.7, brightness: 1, alpha: 1)
-        system.particleColorVariation = SCNVector4(0.06, 0.2, 0, 0)
-        system.blendMode = .additive
-        system.isLightingEnabled = false
-        let opacity = CAKeyframeAnimation()
-        opacity.values = [1, 1, 0]
-        opacity.keyTimes = [0, 0.6, 1]
-        system.propertyControllers = [.opacity: SCNParticlePropertyController(animation: opacity)]
-        let node = SCNNode()
-        node.position = position
-        node.addParticleSystem(system)
+        let node = EffectPreset.festivalFirework
+            .tinted(UIColor(hue: hue, saturation: 0.7, brightness: 1, alpha: 1))
+            .makeNode(at: position)
         root.addChildNode(node)
         node.runAction(.sequence([.wait(duration: 2.5), .removeFromParentNode()]))
     }
