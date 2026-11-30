@@ -55,6 +55,11 @@ final class TerrainGenerator: @unchecked Sendable {
     let seed: Int
     let theme: MapTheme
     let profile: WorldProfile
+    /// Shared by every detailed chunk / the far mesh (B5 ground detail).
+    /// Built once in init; only read afterwards, also from the build queue.
+    private let chunkMaterial: SCNMaterial
+    private let detailTile: Float
+    private let detailColorScale: Float
 
     /// `profile` overrides the theme's ground (trial recipe worlds, B1-3);
     /// `theme` still picks decorations and water.
@@ -63,6 +68,9 @@ final class TerrainGenerator: @unchecked Sendable {
         self.seed = seed
         self.theme = theme
         self.profile = profile ?? WorldProfile.profile(for: theme)
+        self.chunkMaterial = TerrainDetail.chunkMaterial(for: theme)
+        self.detailTile = TerrainDetail.tileSize(for: TerrainDetail.textureName(for: theme))
+        self.detailColorScale = TerrainDetail.colorScale(for: theme)
         if WaterSurface.hasWater(theme) {
             let surface = WaterSurface(world: theme, profile: self.profile)
             parentNode.addChildNode(surface.node)
@@ -427,8 +435,14 @@ final class TerrainGenerator: @unchecked Sendable {
         addMeadowSpeckles(into: &mesh, coord: coord, ground: ground)
 
         let element = SCNGeometryElement(indices: mesh.indices, primitiveType: .triangles)
-        let geometry = SCNGeometry(sources: mesh.sources(), elements: [element])
-        geometry.materials = [Self.terrainMaterial()]
+        if detailColorScale != 1 {
+            // The detail tile darkens on average; lift the colours to match.
+            let k = detailColorScale
+            mesh.colors = mesh.colors.map { SCNVector3(min(1, $0.x * k), min(1, $0.y * k), min(1, $0.z * k)) }
+        }
+        let geometry = SCNGeometry(sources: mesh.sources(detail: (SIMD2(offsetX, offsetZ), detailTile)),
+                                   elements: [element])
+        geometry.materials = [chunkMaterial]
         chunkNode.geometry = geometry
         return chunkNode
     }

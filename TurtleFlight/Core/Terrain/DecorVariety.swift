@@ -127,13 +127,20 @@ struct PropMesh {
         return g
     }
 
-    func sources() -> [SCNGeometrySource] {
+    /// `detail`: add world-space texture coordinates for the ground
+    /// detail tile (B5, `TerrainDetail.uvs`).
+    func sources(detail: (origin: SIMD2<Float>, tileSize: Float)? = nil) -> [SCNGeometrySource] {
         let colorData = Data(bytes: colors, count: colors.count * MemoryLayout<SCNVector3>.size)
         let colorSource = SCNGeometrySource(
             data: colorData, semantic: .color, vectorCount: colors.count, usesFloatComponents: true,
             componentsPerVector: 3, bytesPerComponent: MemoryLayout<Float>.size,
             dataOffset: 0, dataStride: MemoryLayout<SCNVector3>.size)
-        return [SCNGeometrySource(vertices: positions), SCNGeometrySource(normals: normals), colorSource]
+        var sources = [SCNGeometrySource(vertices: positions), SCNGeometrySource(normals: normals), colorSource]
+        if let detail {
+            sources.append(SCNGeometrySource(textureCoordinates:
+                TerrainDetail.uvs(for: positions, origin: detail.origin, tileSize: detail.tileSize)))
+        }
+        return sources
     }
 
     // MARK: Primitive meshes

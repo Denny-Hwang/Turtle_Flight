@@ -6,6 +6,7 @@
 #   TEAM=<team id> scripts/device/verify.sh --no-scenes # build, install, soak only (no prompts; fine for agents)
 #   scripts/device/verify.sh --scenes-only              # skip build + soak, just step through the scenes
 #   TEAM=<team id> scripts/device/verify.sh --free      # build, install, Free Flight soak (set pieces + companions), no scenes
+#                  (WORLD=<theme> picks the world, EXTRA="<launch args>" adds switches for A/B runs)
 #   TEAM=<team id> scripts/device/verify.sh --effects   # build, install, open the effect gallery (B2-4); no soak
 #   scripts/device/verify.sh --effects                  # without TEAM: just open the gallery on the installed build
 #
@@ -76,7 +77,8 @@ if [ "$MODE" != "--scenes-only" ]; then
 
   if [ "$MODE" = "--free" ]; then
     echo "== soak: Free Flight with set pieces + companions for ${SOAK}s (keep the phone unlocked)"
-    launch soak-free -TFPerfProbe YES -selectedCharacter turtle -selectedVehicle shellJet -selectedMapTheme "${WORLD:-sky}"
+    # shellcheck disable=SC2086  # EXTRA is a list of launch arguments (A/B runs, e.g. EXTRA="-TFNoDetail YES")
+    launch soak-free -TFPerfProbe YES -selectedCharacter turtle -selectedVehicle shellJet -selectedMapTheme "${WORLD:-sky}" ${EXTRA:-}
   else
     echo "== soak: Sky Run on autopilot for ${SOAK}s (keep the phone unlocked)"
     launch soak -TFPerfProbe YES -selectedCharacter turtle -selectedVehicle shellJet -selectedMapTheme sky
