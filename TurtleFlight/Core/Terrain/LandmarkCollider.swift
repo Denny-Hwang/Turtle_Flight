@@ -204,6 +204,32 @@ extension LandmarkField {
         Self.contact(at: position, placements: placements)
     }
 
+    /// First contact along the frame's path (B3-2, benchmark/PLAN.md).
+    /// Testing only the end point let a long frame carry the character
+    /// past a thin part — a bridge tower or the sky wheel's stand at full
+    /// penguin dash when a frame hits the 0.05 s cap (12.7 m per frame).
+    /// The path is walked in steps of half the pad, so any part the
+    /// padded point would touch is touched. `point` is where contact
+    /// began; move there before pushing out.
+    func sweep(from start: SCNVector3, to end: SCNVector3)
+        -> (point: SCNVector3, normal: SIMD3<Float>, depth: Float)? {
+        Self.sweep(from: start, to: end, placements: placements)
+    }
+
+    static func sweep(from start: SCNVector3, to end: SCNVector3, placements: [Placement])
+        -> (point: SCNVector3, normal: SIMD3<Float>, depth: Float)? {
+        let a = SIMD3<Float>(start.x, start.y, start.z), b = SIMD3<Float>(end.x, end.y, end.z)
+        let steps = max(1, Int((simd_length(b - a) / (playerPad / 2)).rounded(.up)))
+        for i in 1...steps {
+            let q = a + (b - a) * (Float(i) / Float(steps))
+            let point = SCNVector3(q.x, q.y, q.z)
+            if let hit = contact(at: point, placements: placements) {
+                return (point, hit.normal, hit.depth)
+            }
+        }
+        return nil
+    }
+
     static func contact(at position: SCNVector3, placements: [Placement]) -> (normal: SIMD3<Float>, depth: Float)? {
         let p = SIMD3<Float>(position.x, position.y, position.z)
         var best: (normal: SIMD3<Float>, depth: Float)?

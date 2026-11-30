@@ -543,12 +543,24 @@ extension FlightViewModel {
         }
     }
 
+    /// Longest frame path swept for landmark bumps: well over the 12.7 m
+    /// of a capped frame at top speed, well under a teleport.
+    static let maxSweep: Float = 50
+
     /// Landmarks are solid in Free Flight: push the character back out
     /// and turn it away. No score, no penalty — just a bump.
     func bumpOffLandmarks() {
-        guard let field = landmarkField,
-              let hit = field.contact(at: flightEngine.state.position) else { return }
-        flightEngine.resolveContact(normal: hit.normal, depth: hit.depth)
+        let position = flightEngine.state.position
+        defer { lastLandmarkCheckPosition = flightEngine.state.position }
+        guard let field = landmarkField else { return }
+        // Sweep the frame's path (B3-2); a jump (restart, screenshot pose)
+        // is not a path, so only its end point is tested.
+        let start = lastLandmarkCheckPosition.flatMap { last -> SCNVector3? in
+            let d = SIMD3<Float>(position.x - last.x, position.y - last.y, position.z - last.z)
+            return simd_length(d) < Self.maxSweep ? last : nil
+        } ?? position
+        guard let hit = field.sweep(from: start, to: position) else { return }
+        flightEngine.resolveContact(normal: hit.normal, depth: hit.depth, at: hit.point)
         let now = CACurrentMediaTime()
         guard now - lastLandmarkBumpTime > 0.6 else { return }
         lastLandmarkBumpTime = now

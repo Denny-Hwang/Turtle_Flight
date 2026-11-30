@@ -6,7 +6,7 @@ Sketches for [../PLAN.md](../PLAN.md). They are **not** in the app or test targe
 |---|---|---|
 | `NoiseRecipes.swift` | B1 (앱에 반영됨: `TurtleFlight/Utils/NoiseRecipes.swift`) | FastNoise2 |
 | `EffectPreset.swift` | B2 (앱에 반영됨: `TurtleFlight/Core/Effects/`) | Effekseer |
-| `SweptContact.swift` | B3 | Jolt Physics |
+| `SweptContact.swift` | B3 (앱에 반영됨: `LandmarkField.sweep`) | Jolt Physics |
 | `MeshoptBridge.swift` | B6 | meshoptimizer (compiled only when the `MeshOpt` package exists) |
 
 Type-check them the same way the app is built (Swift 6, iOS 16):

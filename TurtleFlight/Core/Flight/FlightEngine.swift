@@ -201,8 +201,13 @@ final class FlightEngine {
     /// along `normal` (out of the shape) and, if it was heading into the
     /// surface, turn it away like a ball off a wall. Speed and boost are
     /// untouched — it is a nudge, not a crash.
-    func resolveContact(normal: SIMD3<Float>, depth: Float) {
+    /// `at`: where along the frame's path contact began (a swept test);
+    /// the character goes back there before the push.
+    func resolveContact(normal: SIMD3<Float>, depth: Float, at point: SCNVector3? = nil) {
         guard depth > 0 else { return }
+        if let point {
+            state.position = point
+        }
         state.position.x += normal.x * depth
         state.position.y += normal.y * depth
         state.position.z += normal.z * depth
