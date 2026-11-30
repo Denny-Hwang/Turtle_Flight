@@ -635,6 +635,7 @@ final class FlightViewModel: ObservableObject, @unchecked Sendable {
 
         // Setup mission engine
         missionEngine = MissionEngine(parentNode: scene.rootNode)
+        prewarmBursts()
 
         // Start gyro, then zero it to how the player is holding the phone.
         gyroController.start()
@@ -979,6 +980,7 @@ final class FlightViewModel: ObservableObject, @unchecked Sendable {
                                                         radiusMultiplier: flightEngine.specialty.starMagnet) ?? 0
             simStarsCollected += collected
             if collected > 0 {
+                playBurst(.starPickup)
                 onMain { AudioManager.shared.playStarCollect(); Haptics.shared.play(.pickup) }
             }
             for _ in 0..<collected {
@@ -1060,6 +1062,23 @@ final class FlightViewModel: ObservableObject, @unchecked Sendable {
         publish(frame)
     }
 
+    /// One-shot feedback burst riding on the character (B2-2 in
+    /// benchmark/PLAN.md). Render thread, like the rest of the frame.
+    func playBurst(_ preset: EffectPreset) {
+        guard let charNode = characterNode else { return }
+        let node = preset.makeNode()
+        charNode.addChildNode(node)
+        node.runAction(.sequence([.wait(duration: preset.lifetime), .removeFromParentNode()]))
+    }
+
+    /// Ask the view to load the bursts' particle texture and pipelines
+    /// now, so the first BULLSEYE does not pay for it (B2-3). Main thread.
+    func prewarmBursts() {
+        let warm = SCNNode()
+        for preset in EffectPreset.bursts { warm.addChildNode(preset.makeNode()) }
+        MainActor.assumeIsolated { sceneView?.prepare([warm], completionHandler: nil) }
+    }
+
     /// Edge-detect ring plane crossings from the mission engine and turn
     /// them into audio + analytics. The engine keeps a monotonic
     /// `crossingCount`; we react once per increment.
@@ -1080,7 +1099,10 @@ final class FlightViewModel: ObservableObject, @unchecked Sendable {
             if judgement == .bullseye { runBullseyes += 1 }
             simMaxComboSeen = max(simMaxComboSeen, engine.score.combo)
             gatePulse = max(gatePulse, Self.gatePulseStrength(for: judgement))
-            if judgement == .bullseye { flightEngine.addBoostCharge(flightEngine.specialty.bullseyeCharge) }
+            if judgement == .bullseye {
+                flightEngine.addBoostCharge(flightEngine.specialty.bullseyeCharge)
+                playBurst(.bullseyeBurst)
+            }
             #if DEBUG
             if let target = ScreenshotDirector.freezeCombo, screenshotFreezeAt == nil,
                judgement == .bullseye, engine.score.combo >= target {

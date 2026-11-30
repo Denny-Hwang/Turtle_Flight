@@ -478,6 +478,7 @@ extension FlightViewModel {
         }
         if isNew { Analytics.shared.track(.setPieceSeen, ["piece": piece.rawValue]) }
         let effect = piece.effect
+        if effect != .lift { playBurst(.setPiecePass) }
         onMain {
             switch effect {
             case .passThrough:

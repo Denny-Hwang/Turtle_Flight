@@ -5,7 +5,7 @@ Sketches for [../PLAN.md](../PLAN.md). They are **not** in the app or test targe
 | File | Step | Idea from |
 |---|---|---|
 | `NoiseRecipes.swift` | B1 | FastNoise2 |
-| `EffectPreset.swift` | B2 | Effekseer |
+| `EffectPreset.swift` | B2 (앱에 반영됨: `TurtleFlight/Core/Effects/`) | Effekseer |
 | `SweptContact.swift` | B3 | Jolt Physics |
 | `MeshoptBridge.swift` | B6 | meshoptimizer (compiled only when the `MeshOpt` package exists) |
 

@@ -9,6 +9,20 @@ window.
 
 ## [Unreleased]
 
+### Effect presets and feedback bursts (2026-11-29, benchmark B2)
+- Particle effects are data now: `EffectPreset` (`TurtleFlight/Core/Effects/`).
+  - It covers the 14 looping or one-shot emitters that were set up inline in `SetPieceFactory`, `WonderFactory` and `FestivalLayer`.
+  - Before and after the move, every setting of all 25 particle systems in those places (the 7 vehicle trails included) was dumped and compared: identical.
+  - The call sites lost 167 lines.
+  - Vehicle trails keep their `trailParameters` table, which the boost code reads.
+- New one-shot bursts ride on the character (`isLocal`) and are gone within a second:
+  - gold sparks on a BULLSEYE gate;
+  - a pale-gold hop when picking up a star;
+  - mint sparks when flying through a set piece (the lift is not included).
+  - All three use size and opacity curves over their life.
+  - They use alpha blending, because additive sparks washed out to white against the day sky.
+- `startFlight` asks the view to prepare the bursts up front (`prewarmBursts`).
+
 ### Terrain chunks built ahead in the background (2026-11-28, benchmark B4-2)
 - `TerrainGenerator` now builds the ring of chunks just outside the visible 3×3 window on a serial background queue, nearest to the player first.
   - When the player crosses a chunk border, the render thread only attaches chunks that are already built.
