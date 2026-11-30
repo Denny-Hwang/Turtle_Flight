@@ -32,6 +32,9 @@ struct HomeView: View {
     /// Phase 3: Daily Run / Sky Run launch straight into a Step-Goal
     /// flight with the special stage selected on `missionVM`.
     @State private var showSpecialFlight = false
+    #if DEBUG
+    @State private var showEffectGallery = false
+    #endif
     /// Today's quests (refreshed on appear and after each flight).
     @State private var quests: [Quest] = []
     @State private var streak: Int = 0
@@ -184,6 +187,11 @@ struct HomeView: View {
         .fullScreenCover(isPresented: $showOnboarding) {
             OnboardingView(onFinish: { showOnboarding = false })
         }
+        #if DEBUG
+        .fullScreenCover(isPresented: $showEffectGallery) {
+            EffectGalleryView()
+        }
+        #endif
         .fullScreenCover(isPresented: $showQuickFlight, onDismiss: refreshRetention) {
             FlightView(
                 flightVM: flightVM,
@@ -538,6 +546,8 @@ struct HomeView: View {
             case .stageResult:
                 missionVM.selectCourseIgnoringLock(ScreenshotDirector.stageIndex)
                 showSpecialFlight = true
+            case .effects:
+                showEffectGallery = true
             case .pause:
                 missionVM.selectDailyRun()
                 showSpecialFlight = true

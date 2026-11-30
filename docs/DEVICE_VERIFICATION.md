@@ -23,6 +23,7 @@ TEAM=AFQ4SC9L65 scripts/device/verify.sh             # 빌드 → 설치 → 3�
 TEAM=AFQ4SC9L65 SOAK=600 scripts/device/verify.sh    # 발열 확인용 10분
 TEAM=AFQ4SC9L65 scripts/device/verify.sh --no-scenes # 빌드·설치·측정만 (묻지 않음 — 에이전트가 대신 돌릴 때)
 scripts/device/verify.sh --scenes-only               # 장면만 다시 보기
+scripts/device/verify.sh --effects                   # 이펙트 갤러리 열기 (설치된 Debug 빌드, EFFECT=<이름> 으로 첫 화면 선택)
 ```
 
 - 측정: 스카이런을 자동 조종으로 날며 1초마다 FPS·가장 느린 프레임·메모리·발열 상태를

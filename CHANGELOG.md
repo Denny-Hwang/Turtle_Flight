@@ -9,6 +9,17 @@ window.
 
 ## [Unreleased]
 
+### Effect gallery (2026-11-29, benchmark B2-4, Debug only)
+- `EffectGalleryView` shows every `EffectPreset` on one screen.
+  - A list sits on the left, with the bursts first; a live scene is on the right.
+  - Bursts fire repeatedly on the real in-flight character, seen from the chase-camera distance.
+  - Other effects are framed to their own size.
+  - A day / dusk / night backdrop switch shows how each blend reads against each sky.
+- To open it:
+  - Simulator: `-TFScreenshot effects`, with `-TFEffect <name>` to pick the first preset shown.
+  - Phone: `scripts/device/verify.sh --effects`, with `EFFECT=<name>` to pick the first preset.
+- It is compiled out of Release.
+
 ### Landmark bumps sweep the frame's path (2026-11-29, benchmark B3)
 - Landmark bumps used to test only the end point of each frame.
   - At top speed (912 km/h ≈ 253 m/s) a frame that hit the 0.05 s cap moved 12.7 m and could land past a thin part, which pushed the character out the far side.

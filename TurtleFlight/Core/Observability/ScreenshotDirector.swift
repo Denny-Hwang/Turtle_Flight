@@ -49,6 +49,9 @@ enum ScreenshotScene: String {
     /// with set pieces and companions on their normal rhythm, so the
     /// perf probe measures them (plan W6).
     case soakFree = "soak-free"
+    /// Effect gallery (B2-4): every `EffectPreset` on one screen.
+    /// `-TFEffect <name>` picks the first one shown.
+    case effects
 }
 
 enum ScreenshotDirector {

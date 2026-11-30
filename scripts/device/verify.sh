@@ -6,6 +6,7 @@
 #   TEAM=<team id> scripts/device/verify.sh --no-scenes # build, install, soak only (no prompts; fine for agents)
 #   scripts/device/verify.sh --scenes-only              # skip build + soak, just step through the scenes
 #   TEAM=<team id> scripts/device/verify.sh --free      # build, install, Free Flight soak (set pieces + companions), no scenes
+#   scripts/device/verify.sh --effects                  # skip build + soak, open the effect gallery (B2-4)
 #
 # Needs: Xcode → Settings → Accounts signed in with the Apple ID of TEAM,
 # an unlocked, connected iPhone with Developer Mode on. The team id is
@@ -47,6 +48,12 @@ echo "device: $DEVICE (udid $UDID)"
 launch() { # scene + extra args
   xcrun devicectl device process launch --terminate-existing --device "$DEVICE" "$BUNDLE_ID" -- -TFScreenshot "$@" >/dev/null
 }
+
+if [ "$MODE" = "--effects" ]; then
+  launch effects ${EFFECT:+-TFEffect "$EFFECT"}
+  echo "Effect gallery open on the phone (EFFECT=<name> picks the first one)."
+  exit 0
+fi
 
 if [ "$MODE" != "--scenes-only" ]; then
   : "${TEAM:?set TEAM=<your Apple Developer team id>}"
