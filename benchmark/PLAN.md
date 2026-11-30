@@ -45,7 +45,7 @@
 |---|---|---|
 | ☑ B2-1 | 흩어진 `SCNParticleSystem()` 설정(SkyWonder 4곳, SetPieceFactory, PostcardRewards, 탈것 트레일)을 `EffectPreset` 데이터로 옮김 — [examples/EffectPreset.swift](examples/EffectPreset.swift) | 화면 결과 동일(스크린샷 비교), 코드 줄 수 감소 — **2026-11-29**: `TurtleFlight/Core/Effects/EffectPreset(+Catalog).swift` 에 14개. 전환 전후 파티클 시스템 25개(트레일 7개 포함)의 속성 전부(수·수명·속도·방향·모양·색·블렌드·곡선·노드 위치)를 덤프해 비교 → **완전히 같음**. 호출부 −167줄. 탈것 트레일은 이미 표(`trailParameters`)이고 부스트 코드가 읽으므로 그대로 |
 | ☑ B2-2 | 수명 곡선: 크기·투명도 over life (`SCNParticlePropertyController`) — 지금은 엽서 불꽃(`PostcardRewards`)만 투명도 곡선을 쓰고 나머지는 고정값 | 링 BULLSEYE 버스트, 별 획득, 볼거리 통과에 적용 — **2026-11-29**: 새 버스트 3종(`bullseyeBurst` 금색, `starPickup` 연금색, `setPiecePass` 민트)이 캐릭터에 붙어 따라다님(`isLocal`), 1초 안에 사라짐. 낮 하늘에서 가산 블렌드는 흰 덩어리로 번져 알파 블렌드로. 오프스크린 렌더로 캐릭터가 가려지지 않는지 확인. 실기기 느낌은 오너 확인 필요 |
-| ◐ B2-3 | 프리셋 미리 데우기: `prewarm` 에 이펙트 노드도 포함 (트레일 셰이더 히치와 같은 종류 방지) | 소크 최악 프레임 악화 없음 — **2026-11-29**: `startFlight` 에서 버스트 3종을 `SCNView.prepare` (`prewarmBursts`). 볼거리·하늘의 신비 이펙트는 원래 노드째 `prewarm` 됨. 실기기 소크는 아이폰 잠금으로 아직 |
+| ☑ B2-3 | 프리셋 미리 데우기: `prewarm` 에 이펙트 노드도 포함 (트레일 셰이더 히치와 같은 종류 방지) | 소크 최악 프레임 악화 없음 — **2026-11-29**: 처음엔 `SCNView.prepare` 로 데웠는데 자유 비행·하늘 소크에서 첫 볼거리 통과(25초)에 **117 ms** 프레임. 파티클은 실제로 그려질 때 파이프라인을 만든다(알파 블렌드 버스트는 이 월드에서 처음 쓰는 조합) → 비행 시작 때 버스트 3종을 크기 0.001 로 한 번씩 실제로 터뜨림(`prewarmBursts`). 재측정 2회: 최악 33 ms, 버스트가 난 초는 전부 16.7 ms, 히치 3초씩(모두 청크 붙이기와 겹침, B4-2 기준 7). 스카이런(BULLSEYE·별 버스트 60회): 최악 17 ms, 히치 0 |
 | ☐ B2-4 | DEBUG 이펙트 갤러리 장면 (`-TFScreenshot effects`) — 프리셋을 한 화면에 나열 | 오너가 실기기에서 한 번에 보고 고를 수 있음 |
 
 ## B3 스윕 충돌 (Jolt 아이디어)

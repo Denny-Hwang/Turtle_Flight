@@ -1066,17 +1066,25 @@ final class FlightViewModel: ObservableObject, @unchecked Sendable {
     /// benchmark/PLAN.md). Render thread, like the rest of the frame.
     func playBurst(_ preset: EffectPreset) {
         guard let charNode = characterNode else { return }
+        PerfProbe.shared.count(.burst)
         let node = preset.makeNode()
         charNode.addChildNode(node)
         node.runAction(.sequence([.wait(duration: preset.lifetime), .removeFromParentNode()]))
     }
 
-    /// Ask the view to load the bursts' particle texture and pipelines
-    /// now, so the first BULLSEYE does not pay for it (B2-3). Main thread.
+    /// Fire each burst once at flight start, too small to see, so its
+    /// particle pipeline (alpha blend, curves) is built during the
+    /// opening frames and not at the first BULLSEYE (B2-3). Asking the
+    /// view to `prepare` the nodes was not enough: particles only build
+    /// their pipeline when they are actually drawn.
     func prewarmBursts() {
-        let warm = SCNNode()
-        for preset in EffectPreset.bursts { warm.addChildNode(preset.makeNode()) }
-        MainActor.assumeIsolated { sceneView?.prepare([warm], completionHandler: nil) }
+        for preset in EffectPreset.bursts {
+            var hidden = preset
+            hidden.name += "_warm"
+            hidden.size = 0.001
+            hidden.sizeVariation = 0
+            playBurst(hidden)
+        }
     }
 
     /// Edge-detect ring plane crossings from the mission engine and turn

@@ -38,7 +38,7 @@ final class PerfProbeTests: XCTestCase {
         XCTAssertEqual(w.chunkBuilds, 0)   // render-thread builds only
         let fields = w.line(seconds: 3, elapsed: 1, memoryMB: 100, thermal: 0)
             .trimmingCharacters(in: .newlines).split(separator: ",").map(String.init)
-        XCTAssertEqual(Array(fields.suffix(3)), ["2", "12.0", "1"])
+        XCTAssertEqual(Array(fields.suffix(4)), ["2", "12.0", "1", "0"])
     }
 
     func testResetKeepsSceneSnapshot() {
