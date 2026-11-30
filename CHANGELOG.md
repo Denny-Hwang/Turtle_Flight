@@ -9,6 +9,15 @@ window.
 
 ## [Unreleased]
 
+### Landmark bumps sweep the frame's path (2026-11-29, benchmark B3)
+- Landmark bumps used to test only the end point of each frame.
+  - At top speed (912 km/h ≈ 253 m/s) a frame that hit the 0.05 s cap moved 12.7 m and could land past a thin part, which pushed the character out the far side.
+  - Affected parts: bridge towers and portals, the obelisk tip, the sky wheel's stand, and the pine on the canyon arch.
+  - At 60 and 30 fps nothing got through.
+- `LandmarkField.sweep(from:to:)` now walks the frame's path in 3 m steps (half the pad). The character goes back to where contact began and is pushed out from there.
+- `LandmarkTunnelingTests` charges every collider of every landmark along ±x and ±z at top speed. With the sweep, no run gets through even at 0.1 s frames.
+- The sweep costs about 0.002 ms per frame.
+
 ### Terrain recipes for new worlds (2026-11-29, benchmark B1)
 - `TerrainGoldenTests` pins the ground of the 7 shipped worlds: 20 points each must stay within 1e-4 m.
   - A new world fails the test until it gets its own row.

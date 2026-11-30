@@ -266,6 +266,9 @@ final class FlightViewModel: ObservableObject, @unchecked Sendable {
     let prebuiltLock = NSLock()
     /// Last friendly bump off a landmark (debounces sound + haptic).
     var lastLandmarkBumpTime: TimeInterval = 0
+    /// Where the last landmark check ended (render thread), so the next
+    /// one can sweep the frame's path (B3-2).
+    var lastLandmarkCheckPosition: SCNVector3?
     /// Scene root the wonder is added to.
     weak var wonderParent: SCNNode?
     /// True while the character is turned round to face the player
@@ -626,6 +629,7 @@ final class FlightViewModel: ObservableObject, @unchecked Sendable {
         landmarkHint = nil
         flightToast = nil
         lastLandmarkBumpTime = 0
+        lastLandmarkCheckPosition = nil
         setUpFreeFlightExtras(scene: scene, theme: theme, mood: skyMood, festival: festival,
                               wonderSeed: wonderSeed, around: charNode.position)
 
