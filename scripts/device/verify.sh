@@ -6,6 +6,8 @@
 #   TEAM=<team id> scripts/device/verify.sh --no-scenes # build, install, soak only (no prompts; fine for agents)
 #   scripts/device/verify.sh --scenes-only              # skip build + soak, just step through the scenes
 #   TEAM=<team id> scripts/device/verify.sh --free      # build, install, Free Flight soak (set pieces + companions), no scenes
+#   TEAM=<team id> scripts/device/verify.sh --effects   # build, install, open the effect gallery (B2-4); no soak
+#   scripts/device/verify.sh --effects                  # without TEAM: just open the gallery on the installed build
 #
 # Needs: Xcode → Settings → Accounts signed in with the Apple ID of TEAM,
 # an unlocked, connected iPhone with Developer Mode on. The team id is
@@ -48,6 +50,12 @@ launch() { # scene + extra args
   xcrun devicectl device process launch --terminate-existing --device "$DEVICE" "$BUNDLE_ID" -- -TFScreenshot "$@" >/dev/null
 }
 
+if [ "$MODE" = "--effects" ] && [ -z "${TEAM:-}" ]; then
+  launch effects ${EFFECT:+-TFEffect "$EFFECT"}
+  echo "Effect gallery open on the phone (EFFECT=<name> picks the first one)."
+  exit 0
+fi
+
 if [ "$MODE" != "--scenes-only" ]; then
   : "${TEAM:?set TEAM=<your Apple Developer team id>}"
   command -v xcodegen >/dev/null || { echo "brew install xcodegen" >&2; exit 2; }
@@ -59,6 +67,12 @@ if [ "$MODE" != "--scenes-only" ]; then
     exit 1
   }
   xcrun devicectl device install app --device "$DEVICE" build/device-dd/Build/Products/Debug-iphoneos/TurtleFlight.app
+
+  if [ "$MODE" = "--effects" ]; then
+    launch effects ${EFFECT:+-TFEffect "$EFFECT"}
+    echo "Effect gallery open on the phone (EFFECT=<name> picks the first one)."
+    exit 0
+  fi
 
   if [ "$MODE" = "--free" ]; then
     echo "== soak: Free Flight with set pieces + companions for ${SOAK}s (keep the phone unlocked)"
