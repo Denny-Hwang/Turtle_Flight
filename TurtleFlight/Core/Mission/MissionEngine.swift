@@ -212,16 +212,14 @@ final class MissionEngine {
         // is intentional: a bare radius would let the player skim the
         // terrain *as they pass through* — we want the ring to read as
         // air-suspended, not embedded.
-        let positions = stage.generateRings()
+        let generated = stage.generateRings()
+        let positions: [SCNVector3] = {
+            guard let heightFn = terrainHeightAt else { return generated }
+            return CourseGenerator.lift(generated) { heightFn($0.x, $0.z) + stage.ringRadius + 20 }
+        }()
         let normals = CourseGenerator.normals(for: positions)
         let kinds = stage.course.gateKinds
-        for (i, pos) in positions.enumerated() {
-            let safePos: SCNVector3 = {
-                guard let heightFn = terrainHeightAt else { return pos }
-                let groundY = heightFn(pos.x, pos.z)
-                let minRingY = groundY + stage.ringRadius + 20
-                return SCNVector3(pos.x, max(pos.y, minRingY), pos.z)
-            }()
+        for (i, safePos) in positions.enumerated() {
             let normal = normals[i]
             let kind = i < kinds.count ? kinds[i] : .standard
             let ringNode = createRingNode(radius: stage.ringRadius, index: i, kind: kind)

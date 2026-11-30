@@ -48,7 +48,9 @@ enum MathHelpers {
         hash = hash &+ y &* 668265263
         hash = (hash ^ (hash >> 13)) &* 1274126177
         hash = hash ^ (hash >> 16)
-        return Float(abs(hash) % 10000) / 10000.0
+        // `magnitude`, not `abs`: same value for every input, but no trap
+        // when the hash lands on Int.min (TerrainGoldenTests pins this).
+        return Float(hash.magnitude % 10000) / 10000.0
     }
 
     /// Compass direction from heading angle (degrees)

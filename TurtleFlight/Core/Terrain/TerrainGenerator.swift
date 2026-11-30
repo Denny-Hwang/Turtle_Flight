@@ -56,13 +56,15 @@ final class TerrainGenerator: @unchecked Sendable {
     let theme: MapTheme
     let profile: WorldProfile
 
-    init(parentNode: SCNNode, seed: Int = 42, theme: MapTheme = .sky) {
+    /// `profile` overrides the theme's ground (trial recipe worlds, B1-3);
+    /// `theme` still picks decorations and water.
+    init(parentNode: SCNNode, seed: Int = 42, theme: MapTheme = .sky, profile: WorldProfile? = nil) {
         self.parentNode = parentNode
         self.seed = seed
         self.theme = theme
-        self.profile = WorldProfile.profile(for: theme)
+        self.profile = profile ?? WorldProfile.profile(for: theme)
         if WaterSurface.hasWater(theme) {
-            let surface = WaterSurface(world: theme, profile: profile)
+            let surface = WaterSurface(world: theme, profile: self.profile)
             parentNode.addChildNode(surface.node)
             water = surface
         }
@@ -573,12 +575,7 @@ final class TerrainGenerator: @unchecked Sendable {
     // MARK: - Height
 
     func terrainHeight(x: Float, z: Float) -> Float {
-        let scale = profile.noiseScale
-        let noise = MathHelpers.fractalNoise(
-            x: x * scale, y: z * scale,
-            octaves: 4, persistence: 0.5, lacunarity: 2.0, seed: seed
-        )
-        return profile.height(fromNoise: noise)
+        profile.height(fromNoise: profile.noise(x: x, z: z, seed: seed))
     }
 
     // MARK: - Decorations

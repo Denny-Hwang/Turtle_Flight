@@ -32,12 +32,14 @@
 
 | # | 내용 | 완료 기준 |
 |---|---|---|
-| ☐ B1-1 | 기존 월드 지형 고정 테스트: 월드 7개 × 샘플 점 20개의 `terrainHeight` 골든 값 | 노이즈 코드를 건드려도 기존 월드 높이가 1e-4 안에서 같음 |
-| ☐ B1-2 | `NoiseRecipes` (fbm / ridged / billow / domain warp / island mask) 를 `MathHelpers` 옆에 추가 — [examples/NoiseRecipes.swift](examples/NoiseRecipes.swift) | 단위 테스트: 범위 [0,1], 같은 시드 같은 값, 이음새 없음 |
-| ☐ B1-3 | `WorldProfile.Shape` 에 `.recipe(NoiseRecipe)` 케이스 추가 — 기존 케이스는 그대로 | 새 월드 1개(예: 협곡/섬 군도)로 시험, 코스 오르막 제한(`limitClimb`) 테스트 통과 |
-| ☐ B1-4 | 높이 격자를 한 번에 채우는 배치 함수 (행 단위 SIMD) | B0-1 의 청크 생성 ms 가 20% 이상 줄면 채택, 아니면 버림 |
+| ☑ B1-1 | 기존 월드 지형 고정 테스트: 월드 7개 × 샘플 점 20개의 `terrainHeight` 골든 값 | 노이즈 코드를 건드려도 기존 월드 높이가 1e-4 안에서 같음 — **2026-11-29**: `TerrainGoldenTests` (main `2a46421` 값). 월드가 늘면 골든 행이 없어서 실패하게 해 둠 |
+| ☑ B1-2 | `NoiseRecipes` (fbm / ridged / billow / domain warp / island mask) 를 `MathHelpers` 옆에 추가 — [examples/NoiseRecipes.swift](examples/NoiseRecipes.swift) | 단위 테스트: 범위 [0,1], 같은 시드 같은 값, 이음새 없음 — **2026-11-29**: `TurtleFlight/Utils/NoiseRecipes.swift` (`NoiseRecipe` 5종: fbm·ridged·billow·canyon·archipelago). `pseudoRandom` 의 `abs(hash)` → `hash.magnitude` (골든 테스트 통과 = 기존 높이 그대로). 군도는 셀마다 위치·크기·빈 칸·울퉁불퉁한 해안을 따로 — 셀 중심에서 value noise 를 읽으면 0.5 근처로 평균돼 격자처럼 보여서 정수 격자점(원래 해시값)에서 읽음 |
+| ☑ B1-3 | `WorldProfile.Shape` 에 `.recipe(NoiseRecipe)` 케이스 추가 — 기존 케이스는 그대로 | 새 월드 1개(예: 협곡/섬 군도)로 시험, 코스 오르막 제한(`limitClimb`) 테스트 통과 — **2026-11-29**: 시험 프로필 `WorldProfile.canyonTrial` / `.archipelagoTrial` (아직 지도에 없음). 협곡에서 링을 지면 위로 들어 올리면 경사 **0.54** 로 제한(0.5)을 넘음 → `CourseGenerator.lift` 가 앞뒤 링을 같이 올림(내리지 않음 = 여유 고도 유지). 출시 월드 7개 × 코스 26개에서는 기존 결과와 완전히 같음(테스트로 고정). 스카이런(청크 단위 생성)은 아직 단순 들어 올리기 — 새 월드에 스카이런을 열 때 같이 |
+| ⏸ B1-4 | 높이 격자를 한 번에 채우는 배치 함수 (행 단위 SIMD) | B0-1 의 청크 생성 ms 가 20% 이상 줄면 채택, 아니면 버림 — **보류**: B4-2 뒤로 청크 생성은 백그라운드라 프레임에 영향 없음. 레시피 월드(협곡 = 워프 + 릿지 5옥타브)가 실제로 들어와 백그라운드 생성이 경계 통과 간격을 못 맞출 때 다시 |
 
 예시 — 협곡 월드: `ridged` 를 도메인 워프로 비틀어 구불구불한 능선, 그 사이 골짜기로 링 코스를 낸다. 군도 월드: `islandMask` 로 바다 위 섬 여러 개.
+
+시험 프로필 높이 지도 (6 km × 6 km, 밝을수록 높음, 파랑 = 물): [협곡](images/b1-canyon-trial.png) · [군도](images/b1-archipelago-trial.png) · 비교용 출시 월드 [야생](images/b1-wild-shipped.png).
 
 ## B2 이펙트 프리셋 (Effekseer 아이디어)
 
@@ -124,5 +126,5 @@
 
 ~~B0 → B2 → B1 → B3-1 → (측정 결과에 따라 B4 / B6) → B5 → B7.~~
 
-2026-11-28 B0 결과로 갱신: **B0 ☑ → B4-2 ☑ → (B4-2b ⏸) → B2 ◐ → B1 → B3-1 → B5 → B7**, B6 은 B0-3(GPU 숫자) 뒤에 판단, B4-1 은 겹침 정리가 필요할 때.
+2026-11-28 B0 결과로 갱신: **B0 ☑ → B4-2 ☑ → (B4-2b ⏸) → B2 ◐ → B1 ☑ → B3-1 → B5 → B7**, B6 은 B0-3(GPU 숫자) 뒤에 판단, B4-1 은 겹침 정리가 필요할 때.
 남은 히치가 거의 다 청크 생성이라 B4-2 를 먼저 한다. B2(이펙트)는 그다음으로 눈에 띄는 개선이다.
