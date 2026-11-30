@@ -171,6 +171,34 @@ enum CourseGenerator {
         return out
     }
 
+    /// Lift each ring to at least `floor(ring)` (clearance over the
+    /// ground) without breaking `maxClimbSlope`: where a lifted ring would
+    /// make a wall, the rings before it (climb) or after it (dive) are
+    /// raised too — never lowered, so clearance always holds. Courses
+    /// that already fit are returned unchanged (B1-3: the shipped worlds
+    /// never trigger the extra raise; a canyon trial world did, 0.54).
+    static func lift(_ rings: [SCNVector3], floor: (SCNVector3) -> Float) -> [SCNVector3] {
+        var out = rings.map { SCNVector3($0.x, max($0.y, floor($0)), $0.z) }
+        guard out.count > 1 else { return out }
+        // Tolerance: limitClimb itself lands a hair over the limit in Float.
+        let slack: Float = 1e-3
+        func allowed(_ a: SCNVector3, _ b: SCNVector3) -> Float {
+            ((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z)).squareRoot() * maxClimbSlope
+        }
+        // Dives: a high ring raises the ones after it.
+        for i in 1..<out.count {
+            let need = out[i - 1].y - allowed(out[i - 1], out[i])
+            if out[i].y < need - slack { out[i].y = need }
+        }
+        // Climbs: a high ring raises the ones before it. Raising only
+        // shrinks dives, so the first pass still holds.
+        for i in stride(from: out.count - 2, through: 0, by: -1) {
+            let need = out[i + 1].y - allowed(out[i], out[i + 1])
+            if out[i].y < need - slack { out[i].y = need }
+        }
+        return out
+    }
+
     /// Unit horizontal travel direction through each ring, derived from
     /// its neighbours (central difference; one-sided at the ends). Rings
     /// face the direction the player is expected to fly through them, so

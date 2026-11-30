@@ -9,6 +9,20 @@ window.
 
 ## [Unreleased]
 
+### Terrain recipes for new worlds (2026-11-29, benchmark B1)
+- `TerrainGoldenTests` pins the ground of the 7 shipped worlds: 20 points each must stay within 1e-4 m.
+  - A new world fails the test until it gets its own row.
+- `NoiseRecipe` (`Utils/NoiseRecipes.swift`) adds terrain shapes for new worlds: fbm, ridged multifractal, billow, canyon (ridges bent by a domain warp) and archipelago.
+  - Archipelago islands vary per cell in position and size, some cells stay open sea, and the shores are ragged.
+  - Every recipe returns values in [0, 1], is deterministic for a seed, and has no seams.
+- `WorldProfile.Shape.recipe` wires a recipe into the terrain. Shipped worlds still use `MathHelpers.fractalNoise` unchanged.
+- Two trial profiles exist, `canyonTrial` and `archipelagoTrial`, but they are not on the map yet.
+- `MathHelpers.pseudoRandom` now uses `hash.magnitude` instead of `abs(hash)`, which no longer traps on `Int.min`. The golden test confirms heights are unchanged.
+- Course rings are now lifted over the ground with `CourseGenerator.lift`.
+  - Where a lifted ring would make a climb or dive steeper than 0.5, the neighbouring rings are raised too, never lowered.
+  - The canyon trial needed this, at a slope of 0.54.
+  - Every course over every shipped world is exactly where it was before, and a test pins that.
+
 ### Effect presets and feedback bursts (2026-11-29, benchmark B2)
 - Particle effects are data now: `EffectPreset` (`TurtleFlight/Core/Effects/`).
   - It covers the 14 looping or one-shot emitters that were set up inline in `SetPieceFactory`, `WonderFactory` and `FestivalLayer`.
