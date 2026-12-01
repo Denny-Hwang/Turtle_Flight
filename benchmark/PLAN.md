@@ -96,9 +96,9 @@
 
 | # | 내용 | 완료 기준 |
 |---|---|---|
-| ☐ B5-1 | `scripts/textures/render_textures.swift` + `build_textures.sh`: 노이즈로 타일 텍스처 PNG 생성 (구름 결, 모래 물결, 물 반짝임) | 오디오처럼 CI·에이전트에서 재생성 가능, 결과 커밋 |
-| ☐ B5-2 | 지형 디테일 텍스처: 가까운 청크에만 세계 좌표 UV 타일(정점 색에 곱하기) | 번들 증가 < 1 MB, 소크 GPU ms 악화 < 1 ms |
-| ☐ B5-3 | Material Maker 는 오너가 노드 그래프로 모양을 잡아 보는 **스케치 도구**로만 — 결과물은 스크립트로 다시 만든다 | 문서화만 |
+| ☑ B5-1 | `scripts/textures/render_textures.swift` + `build_textures.sh`: 노이즈로 타일 텍스처 PNG 생성 (구름 결, 모래 물결, 물 반짝임) | 오디오처럼 CI·에이전트에서 재생성 가능, 결과 커밋 — **2026-11-29**: 쓰는 곳이 있는 2장만 — `terrain_detail`(땅 얼룩·결), `sand_ripples`(사막 바람 물결). 256² 타일, 주기 격자 value noise 라 이음새 없음, 합계 68 KB → `TurtleFlight/Textures/`. 구름 결·물 반짝임은 붙일 곳이 생길 때(번들만 커지므로). **주의**: 8비트 단일 채널 PNG 는 SceneKit 이 Metal 텍스처로 올리다 abort(시뮬레이터에서 크래시) → RGB 로 저장, 테스트로 고정 |
+| ☑ B5-2 | 지형 디테일 텍스처: 가까운 청크에만 세계 좌표 UV 타일(정점 색에 곱하기) | 번들 증가 < 1 MB, 소크 GPU ms 악화 < 1 ms — **2026-11-29**: `TerrainDetail`. 상세 청크에 세계 좌표 UV(청크 원점 근처에서 타일 정수만큼 빼서 숫자를 작게), `multiply` 로 곱함. 정점 색을 텍스처 평균으로 나눠 평균 밝기 유지 → 먼 지형과 이음새 없음. 타일: 땅 32 m, 모래 48 m. 비교 `-TFNoDetail YES`, 낮게 날아 보기 `-TFAltitude 70` (둘 다 Debug). **500 m 순항 고도에서는 밉맵 평균이라 거의 안 보이고, 낮게 날 때 차이가 큼**(사막 물결이 특히). 비교 사진: [사막 전](images/b5-desert-plain.jpg)/[후](images/b5-desert-detail.jpg), [서울 전](images/b5-seoul-plain.jpg)/[후](images/b5-seoul-detail.jpg). GPU ms 는 B0-3(Instruments) 때 함께 — 지금은 소크로 대신: 자유·하늘 A/B(같은 빌드, `EXTRA="-TFNoDetail YES"`) 20 ms 넘은 초 **켬 11·5·10 / 끔 5·4**, 최악 프레임은 모두 33 ms, 하위5% FPS 59–60, 메모리 +2–3 MB. 사막(켬) 2초. 프레임 하나 놓치는 일이 3분에 몇 번 늘어난 것으로 보임(모두 청크 붙이기와 겹침). **오너 결정 2026-11-30: 사막에만 적용** — 효과가 가장 큰 곳만 남기고 다른 월드는 매끈한 땅(UV·색 보정도 없음). `terrain_detail.png` 는 번들에 남겨 두어 다른 월드도 `TerrainDetail.textureName(for:)` 한 줄로 켤 수 있음 |
+| ☑ B5-3 | Material Maker 는 오너가 노드 그래프로 모양을 잡아 보는 **스케치 도구**로만 — 결과물은 스크립트로 다시 만든다 | 문서화만 — `scripts/textures/render_textures.swift` 의 `textures` 목록에 새 항목(이름, 하한, 값 함수)을 더하고 `build_textures.sh` 를 돌리면 된다 |
 
 ## B6 meshoptimizer LOD — 측정 게이트
 

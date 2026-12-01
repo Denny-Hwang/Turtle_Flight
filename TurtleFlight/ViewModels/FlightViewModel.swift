@@ -644,6 +644,17 @@ final class FlightViewModel: ObservableObject, @unchecked Sendable {
         // Start gyro, then zero it to how the player is holding the phone.
         gyroController.start()
         isFlying = true
+        #if DEBUG
+        // QA: `-TFAltitude 60` starts that many metres above the ground
+        // (low-level views: ground detail, decorations).
+        let startAltitude = UserDefaults.standard.double(forKey: "TFAltitude")
+        if startAltitude > 0 {
+            let ground = terrainGenerator?.heightAt(x: 0, z: 0) ?? 0
+            flightEngine.debugSetPose(position: SCNVector3(0, max(ground, 0) + Float(startAltitude), 0),
+                                      heading: flightEngine.state.heading)
+            charNode.position = flightEngine.state.position
+        }
+        #endif
         beginCalibration()
         QuestTracker.shared.record(.flightStarted(character: character))
         Analytics.shared.track(.flightStarted, [

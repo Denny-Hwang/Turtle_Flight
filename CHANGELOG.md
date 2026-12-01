@@ -9,6 +9,24 @@ window.
 
 ## [Unreleased]
 
+### Ground detail textures (2026-11-29, benchmark B5)
+- `scripts/textures/build_textures.sh` renders tiling detail textures from noise, with no source images, so CI and agents can regenerate them like the audio.
+  - Two textures for now: `terrain_detail` (mottled grain) and `sand_ripples` (wind ripples for the desert). Together they take 68 KB in `TurtleFlight/Textures/`.
+  - They are stored as RGB. SceneKit aborts when uploading an 8-bit single-channel PNG to Metal; this crashed in the simulator.
+- `TerrainDetail` multiplies the tile over the detailed chunks.
+  - UVs are in world space, so the texture lines up across chunks.
+  - Vertex colours are first divided by the texture's mean, so the ground keeps its average colour and meets the plain far terrain without a step.
+- The texture shows when flying low and fades out at the 500 m cruise height.
+- Debug options: `-TFNoDetail YES` compares against the plain ground, and `-TFAltitude <m>` starts that many metres above the ground.
+- `verify.sh` takes `EXTRA="<launch args>"` for A/B soaks.
+- iPhone XS free-flight soaks in the sky world, comparing the texture on and off:
+  - Seconds with a frame over 20 ms: 11 / 5 / 10 with it on, 5 / 4 with it off.
+  - The worst frame is 33 ms in every run.
+  - Memory is 2–3 MB higher with the texture.
+- Owner call (2026-11-30): only the desert is textured, where the ripples read most clearly.
+  - The other worlds keep plain ground, with no UVs and no colour lift.
+  - `terrain_detail.png` stays bundled, so another world can be switched on in `TerrainDetail.textureName(for:)`.
+
 ### Effect gallery (2026-11-29, benchmark B2-4, Debug only)
 - `EffectGalleryView` shows every `EffectPreset` on one screen.
   - A list sits on the left, with the bursts first; a live scene is on the right.

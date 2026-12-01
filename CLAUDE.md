@@ -10,7 +10,7 @@
 - `docs/VISUAL_AUDIO_PLAN.md` — 지형·랜드마크·비주얼·소리 개선 진행표 (실기기 검증 후)
 - `docs/FLIGHT_FUN_PLAN.md` — 2026-11-26 오너 피드백 계획: 조종 범위(완료), 터치 조이스틱, 링 안내(일부 완료), 길목 볼거리, BGM
 - `docs/APP_STORE_SUBMISSION.md` — 앱스토어 제출 체크리스트 (계정에서 해야 할 일, Game Center ID, 프라이버시 라벨, 리뷰 노트). 마케팅 카피는 `docs/store/<locale>.md`
-- `benchmark/` — 오픈소스 게임 기술 10종 검토(2026-11-28)와 반영 계획 `benchmark/PLAN.md` (B0 측정 완료 2026-11-28 → B4-2 청크 백그라운드 생성 완료 2026-11-28: 지형 작업과 겹친 히치 47→0, 남은 히치 9초는 청크 붙이기와 겹침 → B4-2b(GPU 미리 올리기·QoS)는 효과 없어 보류 → B2 이펙트 프리셋 2026-11-29: 파티클은 `EffectPreset` 데이터(`Core/Effects/`)로만 만들 것, 새 피드백 버스트 3종 → B1 노이즈 레시피 2026-11-29: 출시 월드 지형은 `TerrainGoldenTests` 로 고정, 새 월드 지형은 `WorldProfile.Shape.recipe`(시험 프로필 협곡·군도) → B3 스윕 충돌 2026-11-29: 랜드마크 충돌은 `LandmarkField.sweep` 으로 프레임 경로 전체 검사 → B2-4 이펙트 갤러리 2026-11-29(Debug, `verify.sh --effects`) → 남은 것은 B5 텍스처, B7, B6(GPU 측정 뒤); 라이브러리 링크는 측정 게이트 통과 시 meshoptimizer 만)
+- `benchmark/` — 오픈소스 게임 기술 10종 검토(2026-11-28)와 반영 계획 `benchmark/PLAN.md` (B0 측정 완료 2026-11-28 → B4-2 청크 백그라운드 생성 완료 2026-11-28: 지형 작업과 겹친 히치 47→0, 남은 히치 9초는 청크 붙이기와 겹침 → B4-2b(GPU 미리 올리기·QoS)는 효과 없어 보류 → B2 이펙트 프리셋 2026-11-29: 파티클은 `EffectPreset` 데이터(`Core/Effects/`)로만 만들 것, 새 피드백 버스트 3종 → B1 노이즈 레시피 2026-11-29: 출시 월드 지형은 `TerrainGoldenTests` 로 고정, 새 월드 지형은 `WorldProfile.Shape.recipe`(시험 프로필 협곡·군도) → B3 스윕 충돌 2026-11-29: 랜드마크 충돌은 `LandmarkField.sweep` 으로 프레임 경로 전체 검사 → B2-4 이펙트 갤러리 2026-11-29(Debug, `verify.sh --effects`) → B5 지형 디테일 텍스처 2026-11-29(오너 결정으로 사막만, `scripts/textures/build_textures.sh` 로 재생성, PNG 는 RGB 로 — 단일 채널은 SceneKit 크래시) → 남은 것은 B7, B6(GPU 측정 뒤); 라이브러리 링크는 측정 게이트 통과 시 meshoptimizer 만)
 
 ## Tech Stack — Native iOS only
 Swift 5.9+, SwiftUI+UIKit, SceneKit, CoreMotion, AVFoundation. iOS 16.0+, Landscape only.
