@@ -70,7 +70,21 @@ final class TerrainDetailTests: XCTestCase {
         // Colours are lifted by 1 / mean so the textured ground averages out.
         let mean = try XCTUnwrap(TerrainDetail.texture(named: "sand_ripples")).mean
         XCTAssertEqual(TerrainDetail.colorScale(for: .desert), Float(1 / mean), accuracy: 1e-5)
-        XCTAssertEqual(TerrainDetail.textureName(for: .sky), "terrain_detail")
+    }
+
+    /// Only the desert is textured (owner call 2026-11-30); the other
+    /// worlds' chunks stay plain, with no UVs and no colour lift.
+    func testOnlyTheDesertIsTextured() throws {
+        for theme in MapTheme.allCases {
+            let parent = SCNNode()
+            let terrain = TerrainGenerator(parentNode: parent, theme: theme)
+            terrain.updateChunks(playerPosition: SCNVector3(100, 300, 100))
+            let geometry = try XCTUnwrap(parent.childNode(withName: "chunk_0_0", recursively: false)?.geometry)
+            let textured = geometry.firstMaterial?.multiply.contents is UIImage
+            XCTAssertEqual(textured, theme == .desert, "\(theme)")
+            XCTAssertEqual(geometry.sources(for: .texcoord).isEmpty, theme != .desert, "\(theme)")
+            if theme != .desert { XCTAssertEqual(TerrainDetail.colorScale(for: theme), 1, "\(theme)") }
+        }
     }
 
     private static func gray(_ cg: CGImage) -> [UInt8] {

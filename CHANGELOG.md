@@ -23,6 +23,9 @@ window.
   - Seconds with a frame over 20 ms: 11 / 5 / 10 with it on, 5 / 4 with it off.
   - The worst frame is 33 ms in every run.
   - Memory is 2–3 MB higher with the texture.
+- Owner call (2026-11-30): only the desert is textured, where the ripples read most clearly.
+  - The other worlds keep plain ground, with no UVs and no colour lift.
+  - `terrain_detail.png` stays bundled, so another world can be switched on in `TerrainDetail.textureName(for:)`.
 
 ### Effect gallery (2026-11-29, benchmark B2-4, Debug only)
 - `EffectGalleryView` shows every `EffectPreset` on one screen.

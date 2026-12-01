@@ -58,7 +58,7 @@ final class TerrainGenerator: @unchecked Sendable {
     /// Shared by every detailed chunk / the far mesh (B5 ground detail).
     /// Built once in init; only read afterwards, also from the build queue.
     private let chunkMaterial: SCNMaterial
-    private let detailTile: Float
+    private let detailTile: Float?   // nil: this world's ground stays plain
     private let detailColorScale: Float
 
     /// `profile` overrides the theme's ground (trial recipe worlds, B1-3);
@@ -69,7 +69,7 @@ final class TerrainGenerator: @unchecked Sendable {
         self.theme = theme
         self.profile = profile ?? WorldProfile.profile(for: theme)
         self.chunkMaterial = TerrainDetail.chunkMaterial(for: theme)
-        self.detailTile = TerrainDetail.tileSize(for: TerrainDetail.textureName(for: theme))
+        self.detailTile = TerrainDetail.tile(for: theme)
         self.detailColorScale = TerrainDetail.colorScale(for: theme)
         if WaterSurface.hasWater(theme) {
             let surface = WaterSurface(world: theme, profile: self.profile)
@@ -440,7 +440,7 @@ final class TerrainGenerator: @unchecked Sendable {
             let k = detailColorScale
             mesh.colors = mesh.colors.map { SCNVector3(min(1, $0.x * k), min(1, $0.y * k), min(1, $0.z * k)) }
         }
-        let geometry = SCNGeometry(sources: mesh.sources(detail: (SIMD2(offsetX, offsetZ), detailTile)),
+        let geometry = SCNGeometry(sources: mesh.sources(detail: detailTile.map { (SIMD2(offsetX, offsetZ), $0) }),
                                    elements: [element])
         geometry.materials = [chunkMaterial]
         chunkNode.geometry = geometry

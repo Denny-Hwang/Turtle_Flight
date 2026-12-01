@@ -8,6 +8,11 @@ import UIKit
 /// up across chunks. Their vertex colours are divided by the texture's
 /// mean first, so on average the ground keeps the colour it had (and
 /// meets the plain far terrain without a step).
+///
+/// Only the desert carries it (owner call, 2026-11-30): the ripples are the
+/// one place it reads clearly, and on the iPhone XS soak the other worlds
+/// dropped a few more single frames with it on. `terrain_detail` stays in
+/// the bundle so another world is a one-line change in `textureName(for:)`.
 enum TerrainDetail {
     /// World metres one tile covers, per texture.
     static func tileSize(for name: String) -> Float {
@@ -23,8 +28,16 @@ enum TerrainDetail {
         #endif
     }
 
-    static func textureName(for theme: MapTheme) -> String {
-        theme == .desert ? "sand_ripples" : "terrain_detail"
+    /// The world's tile, or nil for plain ground.
+    static func textureName(for theme: MapTheme) -> String? {
+        theme == .desert ? "sand_ripples" : nil
+    }
+
+    /// Tile size for the world's detail, or nil when it has none (or the
+    /// debug switch is off) — chunks then get no UVs and no lift.
+    static func tile(for theme: MapTheme) -> Float? {
+        guard isEnabled, let name = textureName(for: theme), texture(named: name) != nil else { return nil }
+        return tileSize(for: name)
     }
 
     /// A loaded texture and its mean brightness (0…1).
@@ -55,7 +68,7 @@ enum TerrainDetail {
     /// tile multiplied in.
     static func chunkMaterial(for theme: MapTheme) -> SCNMaterial {
         let material = TerrainGenerator.terrainMaterial()
-        guard isEnabled, let texture = texture(named: textureName(for: theme)) else { return material }
+        guard isEnabled, let name = textureName(for: theme), let texture = texture(named: name) else { return material }
         material.multiply.contents = texture.image
         material.multiply.wrapS = .repeat
         material.multiply.wrapT = .repeat
@@ -68,7 +81,8 @@ enum TerrainDetail {
     /// What the detailed chunks' vertex colours are divided by (the tile's
     /// mean brightness), or 1 with no detail.
     static func colorScale(for theme: MapTheme) -> Float {
-        guard isEnabled, let texture = texture(named: textureName(for: theme)), texture.mean > 0.1 else { return 1 }
+        guard isEnabled, let name = textureName(for: theme), let texture = texture(named: name),
+              texture.mean > 0.1 else { return 1 }
         return Float(1 / texture.mean)
     }
 
