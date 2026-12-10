@@ -53,8 +53,7 @@ final class AudioManager: @unchecked Sendable {
     private(set) var sfxVolume: Float {
         didSet {
             UserDefaults.standard.set(sfxVolume, forKey: Keys.sfxVolume)
-            // Vehicle loop runs at sfxVolume * 0.4 so apply the same scale.
-            activeLoopPlayer?.volume = sfxVolume * 0.4
+            activeLoopPlayer?.volume = sfxVolume * Level.vehicleLoop
         }
     }
 
@@ -77,8 +76,40 @@ final class AudioManager: @unchecked Sendable {
 
     /// Default volumes used on first launch. Pulled out so the SettingsView
     /// "reset to defaults" path has a single source of truth.
-    static let defaultBGMVolume: Float = 0.3
+    /// 2026-12-09 (A2): 0.3 → 0.25. The songs are now all -16 LUFS (they
+    /// were -19 … -16, average -17.7), so 0.25 keeps the average music
+    /// level the owner signed off on ("음악은 일단 오케이", 2026-11-27).
+    static let defaultBGMVolume: Float = 0.25
     static let defaultSFXVolume: Float = 0.5
+
+    /// Mix: how loud each sound is next to the others, as a multiplier on
+    /// `sfxVolume`. The bundled files are loudness-matched by
+    /// `scripts/audio/render_assets.swift` (effects -14 LUFS max momentary,
+    /// vehicle loops -20 LUFS, music -16 LUFS), so these numbers are the
+    /// whole balance — change them here, not in the render script.
+    /// Levels at the default volumes, in LUFS: music -28, stage clear -20,
+    /// ring -21, collision -22, boost -23, star / fail -24.5, countdown
+    /// tick ≈ -28.5, vehicle loop -36.5, button tap ≈ -37. (Tick and tap are
+    /// clicks too short to reach -14 under the peak cap, so they read ~8 LU
+    /// quieter in their files.)
+    enum Level {
+        /// The engine bed: well under the music so it never masks it.
+        static let vehicleLoop: Float = 0.3
+        /// The pay-off: loudest thing in the game.
+        static let stageClear: Float = 1.0
+        /// Core feedback every few seconds — has to cut through the music.
+        static let ringPass: Float = 0.9
+        static let collision: Float = 0.8
+        static let boost: Float = 0.7
+        /// Frequent small reward. Was the loudest effect before A2 (its
+        /// file was 5 LU hotter than the rest).
+        static let starCollect: Float = 0.6
+        /// Gentle on purpose — not scolding.
+        static let stageFail: Float = 0.6
+        /// 5/3/1 s countdown; must be heard over the music.
+        static let timerTick: Float = 1.0
+        static let buttonTap: Float = 0.4
+    }
 
     private init() {
         isMuted = UserDefaults.standard.bool(forKey: Keys.muted)
@@ -292,7 +323,7 @@ final class AudioManager: @unchecked Sendable {
         let data = soundData(key: "vehicle:\(soundName)", asset: "vehicle_\(soundName)") {
             SynthAudio.generateVehicleSFX(name: soundName, durationSeconds: 4)
         }
-        play(data: data, volume: sfxVolume * 0.4, loops: -1) { [weak self] player in
+        play(data: data, volume: sfxVolume * Level.vehicleLoop, loops: -1) { [weak self] player in
             self?.activeLoopPlayer = player
         }
     }
@@ -309,7 +340,7 @@ final class AudioManager: @unchecked Sendable {
         let data = soundData(key: "sfx:boost", asset: "sfx_boost") {
             SynthAudio.generateBoostSFX(durationSeconds: 0.6)
         }
-        playOneShot(data: data, volume: sfxVolume * 0.7)
+        playOneShot(data: data, volume: sfxVolume * Level.boost)
     }
 
     func playStarCollect() {
@@ -317,7 +348,7 @@ final class AudioManager: @unchecked Sendable {
         let data = soundData(key: "sfx:star", asset: "sfx_star_collect") {
             SynthAudio.generateStarCollectSFX(durationSeconds: 0.4)
         }
-        playOneShot(data: data, volume: sfxVolume * 0.6)
+        playOneShot(data: data, volume: sfxVolume * Level.starCollect)
     }
 
     func playRingPass() {
@@ -325,7 +356,7 @@ final class AudioManager: @unchecked Sendable {
         let data = soundData(key: "sfx:ring", asset: "sfx_ring_pass") {
             SynthAudio.generateRingPassSFX(durationSeconds: 0.5)
         }
-        playOneShot(data: data, volume: sfxVolume * 0.8)
+        playOneShot(data: data, volume: sfxVolume * Level.ringPass)
     }
 
     func playStageClear() {
@@ -333,7 +364,7 @@ final class AudioManager: @unchecked Sendable {
         let data = soundData(key: "sfx:clear", asset: "sfx_stage_clear") {
             SynthAudio.generateStageClearSFX(durationSeconds: 1.2)
         }
-        playOneShot(data: data, volume: sfxVolume)
+        playOneShot(data: data, volume: sfxVolume * Level.stageClear)
     }
 
     func playStageFail() {
@@ -341,7 +372,7 @@ final class AudioManager: @unchecked Sendable {
         let data = soundData(key: "sfx:fail", asset: "sfx_stage_fail") {
             SynthAudio.generateStageFailSFX(durationSeconds: 0.8)
         }
-        playOneShot(data: data, volume: sfxVolume * 0.7)
+        playOneShot(data: data, volume: sfxVolume * Level.stageFail)
     }
 
     /// Brief low-frequency thump for terrain/obstacle brushes. Distinct
@@ -353,7 +384,7 @@ final class AudioManager: @unchecked Sendable {
         let data = soundData(key: "sfx:collision", asset: "sfx_collision") {
             SynthAudio.generateCollisionSFX(durationSeconds: 0.25)
         }
-        playOneShot(data: data, volume: sfxVolume * 0.6)
+        playOneShot(data: data, volume: sfxVolume * Level.collision)
     }
 
     /// Single high-pitched chirp used for the 5/3/1-second mission-timer
@@ -364,7 +395,7 @@ final class AudioManager: @unchecked Sendable {
         let data = soundData(key: "sfx:tick", asset: "sfx_timer_tick") {
             SynthAudio.generateTimerTickSFX(durationSeconds: 0.18)
         }
-        playOneShot(data: data, volume: sfxVolume * 0.55)
+        playOneShot(data: data, volume: sfxVolume * Level.timerTick)
     }
 
     func playButtonTap() {
@@ -372,7 +403,7 @@ final class AudioManager: @unchecked Sendable {
         let data = soundData(key: "sfx:tap", asset: "sfx_button_tap") {
             SynthAudio.generateButtonTapSFX(durationSeconds: 0.1)
         }
-        playOneShot(data: data, volume: sfxVolume * 0.3)
+        playOneShot(data: data, volume: sfxVolume * Level.buttonTap)
     }
 
     // MARK: - Voice callouts
