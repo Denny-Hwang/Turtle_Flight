@@ -75,6 +75,27 @@ final class SettingsAndAudioTests: XCTestCase {
                           AudioManager.defaultSFXVolume)
     }
 
+    func testMixKeepsItsHierarchy() {
+        // A2 (2026-12-09): the bundled effects are loudness-matched, so
+        // `AudioManager.Level` alone decides what stands out. Pin the
+        // intent, not the exact numbers.
+        typealias L = AudioManager.Level
+        let oneShots = [L.stageClear, L.ringPass, L.collision, L.boost,
+                        L.starCollect, L.stageFail, L.timerTick, L.buttonTap]
+        for level in oneShots + [L.vehicleLoop] {
+            XCTAssertGreaterThan(level, 0)
+            XCTAssertLessThanOrEqual(level, 1)
+        }
+        // The clear fanfare is the pay-off; ring feedback beats the small
+        // star chime it often fires alongside.
+        XCTAssertEqual(L.stageClear, oneShots.max())
+        XCTAssertGreaterThan(L.ringPass, L.starCollect)
+        // Failing is gentle, never louder than succeeding.
+        XCTAssertLessThan(L.stageFail, L.stageClear)
+        // The engine bed sits under the in-flight effects.
+        XCTAssertLessThan(L.vehicleLoop, [L.ringPass, L.collision, L.boost, L.starCollect].min()!)
+    }
+
     // MARK: - MissionViewModel reset
 
     func testProgressResetClearsAllScores() {

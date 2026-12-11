@@ -9,6 +9,14 @@ window.
 
 ## [Unreleased]
 
+### Mix pass (2026-12-09, A2)
+- `scripts/audio/render_assets.swift` scales every bundled file to a loudness target (ITU-R BS.1770 LUFS) instead of a fixed peak: songs -16 LUFS, energy layers -20, vehicle loops -20, effects -14 max momentary.
+  - Before, songs spread over 3.3 LU, energy layers over 9 LU (some louder than their song), vehicle loops over 7 LU, and the star chime was the loudest effect in the game.
+  - Music and loops are soft-limited to about -1.4 dBFS. Effects are never limited; very short clicks stop at the peak cap.
+  - The renderer stops if a file misses its target by more than 0.5 LU. `build/audio/render --measure x.wav …` prints loudness for any WAV.
+- `AudioManager.Level` is the one table for how loud each sound is next to the others. The vehicle loop drops to 0.3 (was 0.4), collision and the countdown tick go up, and the star chime comes down.
+- Default music volume 0.3 → 0.25, which keeps the average music level the owner approved now that quieter songs were raised.
+
 ### Ground detail textures (2026-11-29, benchmark B5)
 - `scripts/textures/build_textures.sh` renders tiling detail textures from noise, with no source images, so CI and agents can regenerate them like the audio.
   - Two textures for now: `terrain_detail` (mottled grain) and `sand_ripples` (wind ripples for the desert). Together they take 68 KB in `TurtleFlight/Textures/`.

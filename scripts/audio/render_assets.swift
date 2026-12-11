@@ -284,15 +284,146 @@ func fold(_ mix: Mix, length: Int) -> Mix {
     return out
 }
 
-func normalize(_ mix: Mix, peak: Double) {
-    var m = 1e-9
-    for i in 0..<mix.count { m = max(m, abs(mix.l[i]), abs(mix.r[i])) }
-    let g = peak / m
-    for i in 0..<mix.count {
-        // Gentle soft clip after gain, in case of a stray transient.
-        mix.l[i] = tanh(mix.l[i] * g * 1.1) / tanh(1.1)
-        mix.r[i] = tanh(mix.r[i] * g * 1.1) / tanh(1.1)
+// MARK: - Loudness (A2 mix pass, 2026-12-09)
+//
+// Every file used to be scaled to a fixed *peak*, so how loud it sounded
+// depended on how spiky it was: the songs spread over 3.3 LU, the energy
+// layers over 9 LU, the vehicle loops over 7 LU, and the star chime was
+// louder than the stage-clear fanfare. Now each kind of file is scaled to
+// a *loudness* target (ITU-R BS.1770 K-weighted, the LUFS that streaming
+// services and Apple's Sound Check use), and the relative size of each
+// effect is set in one place: `AudioManager`'s per-event volumes.
+//
+//   music     -16 LUFS integrated        (the A2 target)
+//   energy    -20 LUFS integrated        (rides 4 LU under the song)
+//   vehicles  -20 LUFS integrated        (steady beds; quieter again in-app)
+//   effects   -14 LUFS max momentary     (400 ms window, so a 0.1 s tick and
+//                                          a 1.8 s fanfare compare fairly;
+//                                          peak-capped, never limited)
+//
+// Music and loops that would overshoot the ceiling are soft-limited rather
+// than clipped, and the gain is re-solved after limiting so the target holds.
+// `build/audio/render --measure x.wav …` prints the same numbers for any WAV.
+
+enum Loudness {
+    static let music = -16.0
+    static let energy = -20.0
+    static let vehicle = -20.0
+    static let effect = -14.0
+    /// Soft limiter: linear up to `knee`, then eases toward `ceiling`
+    /// (≈ -1.4 dBFS, room for AAC overshoot).
+    static let knee = 0.55
+    static let ceiling = 0.85
+    /// Effects' peak cap (≈ -1.9 dBFS, the old fixed peak).
+    static let effectPeak = 0.8
+}
+
+/// Biquad, direct form I.
+struct Biquad {
+    var b0, b1, b2, a1, a2: Double
+    var x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0
+    mutating func run(_ x: Double) -> Double {
+        let y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2
+        x2 = x1; x1 = x; y2 = y1; y1 = y
+        return y
     }
+}
+
+/// BS.1770 K-weighting (head shelf + RLB high-pass), designed for `sr`
+/// rather than hard-coding the 48 kHz coefficients.
+func kWeighting() -> [Biquad] {
+    func shelf() -> Biquad {
+        let g = 3.99984385397, q = 0.7071752369554193, fc = 1681.9744509555319
+        let a = pow(10, g / 40), w = twoPi * fc / sr, c = cos(w), al = sin(w) / (2 * q), s = 2 * sqrt(a) * al
+        let a0 = (a + 1) - (a - 1) * c + s
+        return Biquad(b0: a * ((a + 1) + (a - 1) * c + s) / a0,
+                      b1: -2 * a * ((a - 1) + (a + 1) * c) / a0,
+                      b2: a * ((a + 1) + (a - 1) * c - s) / a0,
+                      a1: 2 * ((a - 1) - (a + 1) * c) / a0,
+                      a2: ((a + 1) - (a - 1) * c - s) / a0)
+    }
+    func highPass() -> Biquad {
+        let q = 0.5003270373253953, fc = 38.13547087613982
+        let w = twoPi * fc / sr, c = cos(w), al = sin(w) / (2 * q), a0 = 1 + al
+        return Biquad(b0: (1 + c) / 2 / a0, b1: -(1 + c) / a0, b2: (1 + c) / 2 / a0,
+                      a1: -2 * c / a0, a2: (1 - al) / a0)
+    }
+    return [shelf(), highPass()]
+}
+
+/// Loudness of 400 ms blocks every 100 ms (BS.1770 momentary blocks).
+/// Short sounds are padded with silence to one block, so a 0.1 s click
+/// reads quieter than a held tone at the same peak — as it sounds.
+func blockLoudness(_ channels: [[Double]]) -> [Double] {
+    let block = Int(0.4 * sr), hop = Int(0.1 * sr)
+    let n = max(block, channels.map(\.count).max() ?? 0)
+    var power = [Double](repeating: 0, count: n)   // summed over channels
+    for ch in channels {
+        var f = kWeighting()
+        for i in 0..<n {
+            var v = i < ch.count ? ch[i] : 0
+            v = f[0].run(v); v = f[1].run(v)
+            power[i] += v * v
+        }
+    }
+    var prefix = [Double](repeating: 0, count: n + 1)
+    for i in 0..<n { prefix[i + 1] = prefix[i] + power[i] }
+    return stride(from: 0, through: n - block, by: hop).map { s in
+        -0.691 + 10 * log10(max((prefix[s + block] - prefix[s]) / Double(block), 1e-20))
+    }
+}
+
+/// Gated integrated loudness (absolute -70 LUFS, relative -10 LU).
+func integratedLoudness(_ channels: [[Double]]) -> Double {
+    func mean(_ ls: [Double]) -> Double {
+        -0.691 + 10 * log10(ls.map { pow(10, ($0 + 0.691) / 10) }.reduce(0, +) / Double(max(ls.count, 1)))
+    }
+    let abs = blockLoudness(channels).filter { $0 > -70 }
+    guard !abs.isEmpty else { return -70 }
+    let gate = mean(abs) - 10
+    return mean(abs.filter { $0 > gate })
+}
+
+func maxMomentaryLoudness(_ channels: [[Double]]) -> Double {
+    blockLoudness(channels).max() ?? -70
+}
+
+func softLimit(_ x: Double) -> Double {
+    let a = abs(x)
+    guard a > Loudness.knee else { return x }
+    let room = Loudness.ceiling - Loudness.knee
+    return (Loudness.knee + room * tanh((a - Loudness.knee) / room)) * (x < 0 ? -1 : 1)
+}
+
+/// Scales `channels` so `measure` reads `target`, soft-limiting peaks and
+/// re-solving the gain (limiting takes a little loudness back).
+func normalizeLoudness(_ channels: [[Double]], to target: Double,
+                       measure: ([[Double]]) -> Double = integratedLoudness) -> [[Double]] {
+    var gain = pow(10, (target - measure(channels)) / 20)
+    var out = channels
+    for _ in 0..<4 {
+        out = channels.map { $0.map { softLimit($0 * gain) } }
+        let miss = target - measure(out)
+        if abs(miss) < 0.05 { break }
+        gain *= pow(10, miss / 20)
+    }
+    return out
+}
+
+/// Effects are not limited — a squashed click loses its snap. Each one is
+/// scaled to `Loudness.effect`, unless its peak would pass
+/// `Loudness.effectPeak` first; very short clicks (tick, tap) stop there and
+/// read quieter, which `AudioManager` makes up for.
+func normalizeEffect(_ mono: [Double]) -> [Double] {
+    let peak = max(mono.map(abs).max() ?? 0, 1e-9)
+    let gain = min(pow(10, (Loudness.effect - maxMomentaryLoudness([mono])) / 20), Loudness.effectPeak / peak)
+    return mono.map { $0 * gain }
+}
+
+func normalize(_ mix: Mix, to target: Double) {
+    let out = normalizeLoudness([mix.l, mix.r], to: target)
+    mix.l = out[0]
+    mix.r = out[1]
 }
 
 // MARK: - WAV out
@@ -751,9 +882,9 @@ func render(_ song: Song, stem: Stem = .full) -> Mix {
     if song.echoWet > 0 { echo(mix, seconds: beat * 0.75, feedback: 0.45, wet: song.echoWet) }
     reverb(mix, wet: song.reverbWet)
     let looped = fold(mix, length: loopLen)
-    // Music sits under the effects: about -7 dBFS peak, like the old synth.
-    // The energy layer sits a little under the song it rides on.
-    normalize(looped, peak: full ? 0.45 : 0.36)
+    // Every song at the same loudness; the energy layer 4 LU under the
+    // song it rides on (see `Loudness`).
+    normalize(looped, to: full ? Loudness.music : Loudness.energy)
     return looped
 }
 
@@ -858,8 +989,7 @@ func vehicleLoop(_ name: String) -> [Double] {
         out[i] = out[i] * a + out[n - xf + i] * (1 - a)
     }
     let trimmed = Array(out[0..<(n - xf)])
-    let peak = trimmed.map(abs).max() ?? 1
-    return trimmed.map { $0 / peak * 0.45 }
+    return normalizeLoudness([trimmed], to: Loudness.vehicle)[0]
 }
 
 // MARK: - Sound effects
@@ -937,28 +1067,75 @@ func sfx(_ name: String) -> [Double] {
     default:
         out = []
     }
-    let peak = out.map(abs).max() ?? 1
-    return out.map { $0 / max(peak, 1e-9) * 0.8 }
+    // Same loudness for every effect; how big each one sounds next to the
+    // others is `AudioManager`'s per-event volume.
+    return normalizeEffect(out)
 }
 
 // MARK: - Main
 
+/// Reads a 16-bit PCM WAV written by `writeWav` (or any plain RIFF/PCM16).
+func readWav(_ path: String) -> [[Double]] {
+    let d = try! Data(contentsOf: URL(fileURLWithPath: path))
+    func u16(_ o: Int) -> Int { Int(d[o]) | Int(d[o + 1]) << 8 }
+    func u32(_ o: Int) -> Int { u16(o) | u16(o + 2) << 16 }
+    var o = 12, channels = 1
+    while o + 8 <= d.count {
+        let id = String(decoding: d[o..<o + 4], as: UTF8.self), size = u32(o + 4)
+        if id == "fmt " { channels = u16(o + 10) }
+        if id == "data" {
+            let frames = size / (2 * channels)
+            var out = [[Double]](repeating: [Double](repeating: 0, count: frames), count: channels)
+            for i in 0..<frames {
+                for c in 0..<channels {
+                    out[c][i] = Double(Int16(bitPattern: UInt16(u16(o + 8 + (i * channels + c) * 2)))) / 32_768
+                }
+            }
+            return out
+        }
+        o += 8 + size + (size & 1)
+    }
+    return []
+}
+
+func report(_ name: String, _ channels: [[Double]]) {
+    let peak = channels.flatMap { $0 }.map(abs).max() ?? 0
+    print(name.padding(toLength: 30, withPad: " ", startingAt: 0) + String(format: "I %6.1f LUFS  M max %6.1f LUFS  peak %6.1f dBFS",
+                 integratedLoudness(channels), maxMomentaryLoudness(channels), 20 * log10(max(peak, 1e-9))))
+}
+
+// `render --measure a.wav b.wav …` prints loudness without rendering
+// (handy for comparing against an older build's WAVs).
+if CommandLine.arguments.dropFirst().first == "--measure" {
+    for path in CommandLine.arguments.dropFirst(2) {
+        report(URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent, readWav(path))
+    }
+    exit(0)
+}
+
 let outDir = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "build/audio-wav"
 try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
 
+/// Writes the file and checks it landed on its loudness target.
+func emit(_ name: String, _ channels: [[Double]], target: Double, momentary: Bool = false) {
+    writeWav("\(outDir)/\(name).wav", left: channels[0], right: channels.count > 1 ? channels[1] : nil)
+    let got = momentary ? maxMomentaryLoudness(channels) : integratedLoudness(channels)
+    let peakBound = momentary && abs((channels[0].map(abs).max() ?? 0) - Loudness.effectPeak) < 0.001
+    precondition(abs(got - target) < 0.5 || (peakBound && got < target),
+                 "\(name) is \(got) LUFS, wanted \(target)")
+    report(name, channels)
+}
+
 for song in songs {
     let mix = render(song)
-    writeWav("\(outDir)/bgm_\(song.name).wav", left: mix.l, right: mix.r)
-    print("bgm_\(song.name)  \(String(format: "%.1f", Double(mix.count) / sr)) s")
+    emit("bgm_\(song.name)", [mix.l, mix.r], target: Loudness.music)
     let energy = render(song, stem: .energy)
     precondition(energy.count == mix.count, "energy layer must match the song sample for sample")
-    writeWav("\(outDir)/bgm_\(song.name)_energy.wav", left: energy.l, right: energy.r)
+    emit("bgm_\(song.name)_energy", [energy.l, energy.r], target: Loudness.energy)
 }
 for name in ["jet_whoosh", "jet_whoosh_soft", "glide_wind", "copter_spin", "balloon_hiss", "balloon_inflate", "cloud_whoosh"] {
-    writeWav("\(outDir)/vehicle_\(name).wav", left: vehicleLoop(name), right: nil)
-    print("vehicle_\(name)")
+    emit("vehicle_\(name)", [vehicleLoop(name)], target: Loudness.vehicle)
 }
 for name in ["star_collect", "ring_pass", "boost", "stage_clear", "stage_fail", "collision", "timer_tick", "button_tap"] {
-    writeWav("\(outDir)/sfx_\(name).wav", left: sfx(name), right: nil)
-    print("sfx_\(name)")
+    emit("sfx_\(name)", [sfx(name)], target: Loudness.effect, momentary: true)
 }
